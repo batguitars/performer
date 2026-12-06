@@ -1,5 +1,7 @@
 #include "os.h"
 
+#include <algorithm>
+
 namespace os {
 
 uint32_t InterruptLock::_nestedCount = 0;
