@@ -1,5 +1,7 @@
 #include "ClockTimer.h"
 
+#include <algorithm>
+
 #include "SystemConfig.h"
 
 #include "core/Debug.h"
