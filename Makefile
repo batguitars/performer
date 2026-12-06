@@ -125,11 +125,21 @@ openocd_clean:
 
 # Setup CMake projects
 
+define setup_stm32_builds
+	(mkdir -p $(ROOT)/build/stm32/debug && cd $(ROOT)/build/stm32/debug && cmake -DCMAKE_TOOLCHAIN_FILE=./cmake/arm.cmake -DCMAKE_BUILD_TYPE=Debug -DPLATFORM=stm32 ../../..)
+	(mkdir -p $(ROOT)/build/stm32/release && cd $(ROOT)/build/stm32/release && cmake -DCMAKE_TOOLCHAIN_FILE=./cmake/arm.cmake -DCMAKE_BUILD_TYPE=Release -DPLATFORM=stm32 ../../..)
+endef
+
+# Setup using the bundled ARM toolchain (downloaded into tools/)
 .PHONY: setup_stm32
 setup_stm32: arm_sdk_install
 	$(eval export PATH=$(ARM_SDK_DIR)/bin:$(OPENOCD_DIR)/bin:$(PATH))
-	(mkdir -p $(ROOT)/build/stm32/debug && cd $(ROOT)/build/stm32/debug && cmake -DCMAKE_TOOLCHAIN_FILE=./cmake/arm.cmake -DCMAKE_BUILD_TYPE=Debug -DPLATFORM=stm32 ../../..)
-	(mkdir -p $(ROOT)/build/stm32/release && cd $(ROOT)/build/stm32/release && cmake -DCMAKE_TOOLCHAIN_FILE=./cmake/arm.cmake -DCMAKE_BUILD_TYPE=Release -DPLATFORM=stm32 ../../..)
+	$(setup_stm32_builds)
+
+# Setup using the arm-none-eabi toolchain already installed on the system PATH
+.PHONY: setup_stm32_system
+setup_stm32_system:
+	$(setup_stm32_builds)
 
 .PHONY: setup_sim
 setup_sim:
