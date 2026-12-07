@@ -16,6 +16,7 @@
 #include "MonitorPage.h"
 #include "NoteSequenceEditPage.h"
 #include "NoteSequencePage.h"
+#include "GenSequencePage.h"
 #include "OverviewPage.h"
 #include "PatternPage.h"
 #include "PerformerPage.h"
@@ -46,6 +47,7 @@ struct Pages {
     TrackPage track;
     NoteSequencePage noteSequence;
     CurveSequencePage curveSequence;
+    GenSequencePage genSequence;
     NoteSequenceEditPage noteSequenceEdit;
     CurveSequenceEditPage curveSequenceEdit;
     PatternPage pattern;
@@ -87,6 +89,7 @@ struct Pages {
         track(manager, context),
         noteSequence(manager, context),
         curveSequence(manager, context),
+        genSequence(manager, context),
         noteSequenceEdit(manager, context),
         curveSequenceEdit(manager, context),
         pattern(manager, context),

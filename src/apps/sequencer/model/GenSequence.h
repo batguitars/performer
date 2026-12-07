@@ -35,6 +35,8 @@ public:
 
     void editParam(int id, int value, bool shift);
     void printParam(int id, StringBuilder &str) const;
+    // a value of the parameter (e.g. a routed one)
+    void printValue(int id, int value, StringBuilder &str) const;
 
     // trackIndex
 

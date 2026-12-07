@@ -3,11 +3,21 @@
 #include "Config.h"
 #include "Types.h"
 #include "GenSequence.h"
+#include "MidiConfig.h"
+#include "ModelUtils.h"
+#include "Routing.h"
 #include "Serialize.h"
+
+#include "core/math/Math.h"
 
 #include <array>
 
 // Track mode "Gen": a live algorithmic generator (libgen) per pattern.
+//
+// Outputs: 'voices' gate outputs and 'voices' x signals CV outputs (pitch,
+// optionally velocity), numbered like a MIDI/CV track: CV outputs first
+// carry the pitch of all voices, then their velocity. Optionally the notes
+// go to a MIDI port/channel as well (polyphonic, with velocity).
 class GenTrack {
 public:
     //----------------------------------------
@@ -16,9 +26,99 @@ public:
 
     typedef std::array<GenSequence, CONFIG_PATTERN_COUNT + CONFIG_SNAPSHOT_COUNT> GenSequenceArray;
 
+    static constexpr int MaxVoices = 8;
+
+    enum class VoiceConfig : uint8_t {
+        Pitch,
+        PitchVelocity,
+        Last,
+    };
+
+    static const char *voiceConfigName(VoiceConfig voiceConfig) {
+        switch (voiceConfig) {
+        case VoiceConfig::Pitch:            return "Pitch";
+        case VoiceConfig::PitchVelocity:    return "Pitch+Vel";
+        case VoiceConfig::Last:             break;
+        }
+        return nullptr;
+    }
+
+    // routing targets of Gen parameters (track wide, all patterns)
+    struct RoutedParam {
+        Routing::Target target;
+        uint8_t param; // gen_param_t
+    };
+
+    static constexpr int RoutedParamCount = 10;
+    static const RoutedParam routedParams[RoutedParamCount];
+
+    // routing target of a Gen parameter, Routing::Target::None if it has none
+    static Routing::Target routingTarget(int param);
+
     //----------------------------------------
     // Properties
     //----------------------------------------
+
+    // voices
+
+    int voices() const { return _voices; }
+    void setVoices(int voices) {
+        _voices = clamp(voices, 1, MaxVoices);
+    }
+
+    void editVoices(int value, bool shift) {
+        setVoices(voices() + value);
+    }
+
+    void printVoices(StringBuilder &str) const {
+        str("%d", voices());
+    }
+
+    // voiceConfig
+
+    VoiceConfig voiceConfig() const { return _voiceConfig; }
+    void setVoiceConfig(VoiceConfig voiceConfig) {
+        _voiceConfig = ModelUtils::clampedEnum(voiceConfig);
+    }
+
+    void editVoiceConfig(int value, bool shift) {
+        setVoiceConfig(ModelUtils::adjustedEnum(voiceConfig(), value));
+    }
+
+    void printVoiceConfig(StringBuilder &str) const {
+        str(voiceConfigName(voiceConfig()));
+    }
+
+    int voiceSignalCount() const { return _voiceConfig == VoiceConfig::PitchVelocity ? 2 : 1; }
+
+    // midiOutput: off, or port + channel
+
+    bool midiOutputEnabled() const { return _midiOutputEnabled; }
+    const MidiTargetConfig &midiOutput() const { return _midiOutput; }
+    void setMidiOutput(bool enabled, Types::MidiPort port = Types::MidiPort::Midi, int channel = 0) {
+        _midiOutputEnabled = enabled;
+        _midiOutput.setPort(port);
+        _midiOutput.setChannel(channel);
+    }
+
+    // 0 = off, then MIDI channels 1-16, USB channels 1-16
+    void editMidiOutput(int value, bool shift) {
+        int index = _midiOutputEnabled ? 1 + int(_midiOutput.port()) * 16 + _midiOutput.channel() : 0;
+        index = clamp(index + value * (shift ? 16 : 1), 0, int(Types::MidiPort::Last) * 16);
+        if (index == 0) {
+            _midiOutputEnabled = false;
+        } else {
+            setMidiOutput(true, Types::MidiPort((index - 1) / 16), (index - 1) % 16);
+        }
+    }
+
+    void printMidiOutput(StringBuilder &str) const {
+        if (_midiOutputEnabled) {
+            _midiOutput.print(str);
+        } else {
+            str("Off");
+        }
+    }
 
     // sequences
 
@@ -29,12 +129,29 @@ public:
           GenSequence &sequence(int index)       { return _sequences[index]; }
 
     //----------------------------------------
+    // Routing
+    //----------------------------------------
+
+    inline bool isRouted(Routing::Target target) const { return Routing::isRouted(target, _trackIndex); }
+    inline void printRouted(StringBuilder &str, Routing::Target target) const { Routing::printRouted(str, target, _trackIndex); }
+    void writeRouted(Routing::Target target, int intValue, float floatValue);
+
+    // routed value of a Gen parameter (only valid if its target is routed)
+    int routedValue(int param) const;
+
+    // the routed parameters replace the pattern's values
+    void applyRouting(gen_track_t &gen) const;
+
+    //----------------------------------------
     // Methods
     //----------------------------------------
 
     GenTrack() { clear(); }
 
     void clear();
+
+    void gateOutputName(int index, StringBuilder &str) const;
+    void cvOutputName(int index, StringBuilder &str) const;
 
     void write(VersionedSerializedWriter &writer) const;
     void read(VersionedSerializedReader &reader);
@@ -48,6 +165,11 @@ private:
     }
 
     int8_t _trackIndex = -1;
+    uint8_t _voices;
+    VoiceConfig _voiceConfig;
+    bool _midiOutputEnabled;
+    MidiTargetConfig _midiOutput;
+    std::array<int16_t, RoutedParamCount> _routed;
 
     GenSequenceArray _sequences;
 

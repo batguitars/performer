@@ -6,8 +6,11 @@
 #include "libgen/gen.h"
 
 // Plays a Gen track: libgen generates the notes at GEN_PPQN (every
-// CONFIG_PPQN / GEN_PPQN engine ticks). Mono for now: one gate and one CV,
-// the lowest note of a chord sets the CV; the MIDI output follows gate/CV.
+// CONFIG_PPQN / GEN_PPQN engine ticks). The notes go to 1-8 voices (gate,
+// pitch CV, optionally velocity CV) and optionally to a MIDI port/channel.
+// A note gets its voice when it starts: a free voice, else the oldest one
+// (not started on the same tick). Notes starting together are handled
+// lowest first, so with fewer voices than notes the lowest notes play.
 class GenTrackEngine : public TrackEngine {
 public:
     GenTrackEngine(Engine &engine, const Model &model, Track &track, const TrackEngine *linkedTrackEngine) :
@@ -27,17 +30,52 @@ public:
     virtual void changePattern() override;
 
     virtual bool activity() const override { return _activity; }
-    virtual bool gateOutput(int index) const override { return _gateOutput; }
-    virtual float cvOutput(int index) const override { return _cvOutput; }
+    virtual bool gateOutput(int index) const override;
+    virtual float cvOutput(int index) const override;
     virtual float sequenceProgress() const override;
 
     const GenSequence &sequence() const { return *_sequence; }
     // step played last (-1: none yet)
     int currentStep() const { return _state.pos; }
-    // notes generated since the reset (for tests)
+    // notes started since the reset (for tests)
     uint32_t noteCount() const { return _noteCount; }
+    // MIDI note of a sounding voice, -1 if the voice is off (for tests)
+    int voiceNote(int voice) const;
+
+    static constexpr int MaxVoices = GenTrack::MaxVoices;
 
 private:
+    struct Voice {
+        uint32_t onTick;    // engine tick of the note on (age)
+        uint16_t id;        // note id, matches its note off
+        uint8_t note;
+        uint8_t velocity;
+        bool gate;
+        bool midi;          // a MIDI note on was sent
+    };
+
+    struct Event {
+        uint32_t tick;
+        uint16_t length;    // note on: length in engine ticks
+        uint16_t id;        // note off: id of the note
+        uint8_t note;
+        uint8_t velocity;
+        int8_t voice;       // note off: voice; note on: -1
+        bool on;
+    };
+
+    struct EventCompare {
+        // at the same tick note offs come first (the voice can play again)
+        bool operator()(const Event &a, const Event &b) {
+            return a.tick < b.tick || (a.tick == b.tick && !a.on && b.on);
+        }
+    };
+
+    void noteOn(uint32_t tick, const Event &event);
+    void noteOff(int voiceIndex);
+    void releaseAll();
+    void sendMidiNote(const Voice &voice, bool on);
+
     GenTrack &_genTrack;
     GenSequence *_sequence;
 
@@ -45,34 +83,11 @@ private:
     bool _started;
     uint32_t _startTick;
     uint32_t _noteCount;
+    uint16_t _nextId;
 
     bool _activity;
-    bool _gateOutput;
-    float _cvOutput;
+    std::array<Voice, MaxVoices> _voices{};
 
-    struct Gate {
-        uint32_t tick;
-        bool gate;
-    };
-
-    struct GateCompare {
-        bool operator()(const Gate &a, const Gate &b) {
-            return a.tick < b.tick;
-        }
-    };
-
-    SortedQueue<Gate, 16, GateCompare> _gateQueue;
-
-    struct Cv {
-        uint32_t tick;
-        float cv;
-    };
-
-    struct CvCompare {
-        bool operator()(const Cv &a, const Cv &b) {
-            return a.tick < b.tick;
-        }
-    };
-
-    SortedQueue<Cv, 16, CvCompare> _cvQueue;
+    static constexpr int QueueSize = 64;
+    SortedQueue<Event, QueueSize, EventCompare> _queue;
 };

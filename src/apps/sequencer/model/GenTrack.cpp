@@ -1,16 +1,107 @@
 #include "GenTrack.h"
 #include "ProjectVersion.h"
 
+#include <algorithm>
+
+const GenTrack::RoutedParam GenTrack::routedParams[GenTrack::RoutedParamCount] = {
+    { Routing::Target::Transpose,       GEN_P_TRANSPOSE },
+    { Routing::Target::Rotate,          GEN_P_ROTATE },
+    { Routing::Target::GenPulses,       GEN_P_PULSES },
+    { Routing::Target::GenVelocity,     GEN_P_VELOCITY },
+    { Routing::Target::GenSustain,      GEN_P_SUSTAIN },
+    { Routing::Target::GenVoicing,      GEN_P_VOICING },
+    { Routing::Target::GenRepeats,      GEN_P_REPEATS },
+    { Routing::Target::GenRange,        GEN_P_RANGE },
+    { Routing::Target::GenAccent,       GEN_P_ACCENT },
+    { Routing::Target::GenProbability,  GEN_P_PROBABILITY },
+};
+
+Routing::Target GenTrack::routingTarget(int param) {
+    for (const auto &r : routedParams) {
+        if (r.param == param) {
+            return r.target;
+        }
+    }
+    return Routing::Target::None;
+}
+
+void GenTrack::writeRouted(Routing::Target target, int intValue, float floatValue) {
+    for (int i = 0; i < RoutedParamCount; ++i) {
+        if (routedParams[i].target == target) {
+            _routed[i] = intValue;
+        }
+    }
+}
+
+int GenTrack::routedValue(int param) const {
+    for (int i = 0; i < RoutedParamCount; ++i) {
+        if (routedParams[i].param == param) {
+            return _routed[i];
+        }
+    }
+    return 0;
+}
+
+void GenTrack::applyRouting(gen_track_t &gen) const {
+    for (int i = 0; i < RoutedParamCount; ++i) {
+        const auto &r = routedParams[i];
+        if (!isRouted(r.target)) {
+            continue;
+        }
+        int value = _routed[i];
+        if (r.param == GEN_P_ROTATE) {
+            // the Rotate target is -64..64: wraps around the steps
+            int steps = std::max(1, int(gen.steps));
+            value = ((value % steps) + steps) % steps;
+        }
+        gen_param_set(&gen, r.param, value);
+    }
+}
+
 void GenTrack::clear() {
+    setVoices(1);
+    setVoiceConfig(VoiceConfig::Pitch);
+    _midiOutputEnabled = false;
+    _midiOutput.clear();
+    _routed.fill(0);
+
     for (auto &sequence : _sequences) {
         sequence.clear();
     }
 }
 
+void GenTrack::gateOutputName(int index, StringBuilder &str) const {
+    str("Gate%d", (index % _voices) + 1);
+}
+
+void GenTrack::cvOutputName(int index, StringBuilder &str) const {
+    int signalCount = voiceSignalCount();
+    index %= _voices * signalCount;
+    int voiceIndex = index % _voices;
+    int signalIndex = index / _voices;
+    if (signalIndex == 0) {
+        str("V/Oct%d", voiceIndex + 1);
+    } else {
+        str("Vel%d", voiceIndex + 1);
+    }
+}
+
 void GenTrack::write(VersionedSerializedWriter &writer) const {
+    writer.write(_voices);
+    writer.write(_voiceConfig);
+    writer.write(_midiOutputEnabled);
+    _midiOutput.write(writer);
     writeArray(writer, _sequences);
 }
 
 void GenTrack::read(VersionedSerializedReader &reader) {
+    reader.read(_voices, ProjectVersion::Version33);
+    reader.read(_voiceConfig, ProjectVersion::Version33);
+    reader.read(_midiOutputEnabled, ProjectVersion::Version33);
+    if (reader.dataVersion() >= ProjectVersion::Version33) {
+        _midiOutput.read(reader);
+    }
+    setVoices(_voices);
+    setVoiceConfig(_voiceConfig);
     readArray(reader, _sequences);
 }

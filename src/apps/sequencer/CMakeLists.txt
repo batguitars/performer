@@ -78,6 +78,7 @@ set(sources
     ui/pages/CurveSequenceEditPage.cpp
     ui/pages/CurveSequencePage.cpp
     ui/pages/FileSelectPage.cpp
+    ui/pages/GenSequencePage.cpp
     ui/pages/GeneratorPage.cpp
     ui/pages/GeneratorSelectPage.cpp
     ui/pages/IntroPage.cpp

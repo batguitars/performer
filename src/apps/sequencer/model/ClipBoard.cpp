@@ -43,6 +43,11 @@ void ClipBoard::copyCurveSequenceSteps(const CurveSequence &curveSequence, const
     curveSequenceSteps.selected = selectedSteps;
 }
 
+void ClipBoard::copyGenSequence(const GenSequence &genSequence) {
+    _type = Type::GenSequence;
+    _container.as<GenSequence>() = genSequence;
+}
+
 void ClipBoard::copyPattern(int patternIndex) {
     _type = Type::Pattern;
     auto &pattern = _container.as<Pattern>();
@@ -106,6 +111,13 @@ void ClipBoard::pasteCurveSequenceSteps(CurveSequence &curveSequence, const Sele
     }
 }
 
+void ClipBoard::pasteGenSequence(GenSequence &genSequence) const {
+    if (canPasteGenSequence()) {
+        Model::WriteLock lock;
+        genSequence.setGen(_container.as<GenSequence>().gen());
+    }
+}
+
 void ClipBoard::pastePattern(int patternIndex) const {
     if (canPastePattern()) {
         Model::WriteLock lock;
@@ -139,6 +151,10 @@ void ClipBoard::pasteUserScale(UserScale &userScale) const {
 
 bool ClipBoard::canPasteTrack() const {
     return _type == Type::Track;
+}
+
+bool ClipBoard::canPasteGenSequence() const {
+    return _type == Type::GenSequence;
 }
 
 bool ClipBoard::canPasteNoteSequence() const {

@@ -26,8 +26,12 @@ void register_sequencer(py::module &m) {
 
     py::class_<Engine> engine(m, "Engine");
     engine
-        .def("gateOutput", [] (Engine &engine, int trackIndex) { return engine.trackEngine(trackIndex).gateOutput(0); }, "trackIndex"_a)
-        .def("cvOutput", [] (Engine &engine, int trackIndex) { return engine.trackEngine(trackIndex).cvOutput(0); }, "trackIndex"_a)
+        .def("gateOutput", [] (Engine &engine, int trackIndex, int index) { return engine.trackEngine(trackIndex).gateOutput(index); }, "trackIndex"_a, "index"_a = 0)
+        .def("cvOutput", [] (Engine &engine, int trackIndex, int index) { return engine.trackEngine(trackIndex).cvOutput(index); }, "trackIndex"_a, "index"_a = 0)
+        .def("genVoiceNote", [] (Engine &engine, int trackIndex, int voice) -> int {
+            auto &trackEngine = engine.trackEngine(trackIndex);
+            return trackEngine.trackMode() == Track::TrackMode::Gen ? trackEngine.as<GenTrackEngine>().voiceNote(voice) : -1;
+        }, "trackIndex"_a, "voice"_a)
         .def("activity", [] (Engine &engine, int trackIndex) { return engine.trackEngine(trackIndex).activity(); }, "trackIndex"_a)
         .def("genNoteCount", [] (Engine &engine, int trackIndex) -> int {
             auto &trackEngine = engine.trackEngine(trackIndex);

@@ -47,7 +47,10 @@ void GenSequence::editParam(int id, int value, bool shift) {
 }
 
 void GenSequence::printParam(int id, StringBuilder &str) const {
-    int value = param(id);
+    printValue(id, param(id), str);
+}
+
+void GenSequence::printValue(int id, int value, StringBuilder &str) const {
     switch (id) {
     case GEN_P_DIVISION:
     case GEN_P_REP_DIVISION:
@@ -68,13 +71,29 @@ void GenSequence::printParam(int id, StringBuilder &str) const {
     case GEN_P_GROOVE:
         str(gen_groove_name(value));
         break;
+    case GEN_P_REPEATS:
+        if (value >= GEN_REPEATS_INF) {
+            str("Inf");
+        } else {
+            str("%d", value);
+        }
+        break;
+    case GEN_P_TIMING_MULT:
+        str("x%d", 1 << value);
+        break;
+    case GEN_P_SUSTAIN:
+    case GEN_P_PROB_PHASE:
+        str("%d", value);
+        break;
+    case GEN_P_ACCENT:
+    case GEN_P_PROBABILITY:
+        str("%+d%%", value);
+        break;
     case GEN_P_TRANSPOSE:
     case GEN_P_VOICING:
     case GEN_P_RANGE:
-    case GEN_P_ACCENT:
     case GEN_P_TIMING:
     case GEN_P_DELAY:
-    case GEN_P_PROBABILITY:
     case GEN_P_RAMP:
     case GEN_P_PACE:
         str("%+d", value);

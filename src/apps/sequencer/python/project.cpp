@@ -391,6 +391,18 @@ void register_project(py::module &m) {
 
     py::class_<GenTrack> genTrack(m, "GenTrack");
     genTrack
+        .def_property("voices", &GenTrack::voices, &GenTrack::setVoices)
+        .def_property("voiceConfig", &GenTrack::voiceConfig, &GenTrack::setVoiceConfig)
+        .def_property_readonly("midiOutputEnabled", &GenTrack::midiOutputEnabled)
+        .def_property_readonly("midiOutputChannel", [] (GenTrack &t) { return t.midiOutput().channel(); })
+        .def("setMidiOutput", [] (GenTrack &t, bool enabled, int channel) {
+            t.setMidiOutput(enabled, Types::MidiPort::Midi, channel);
+        }, "enabled"_a, "channel"_a = 0)
+        .def("cvOutputName", [] (GenTrack &t, int index) {
+            FixedStringBuilder<16> str;
+            t.cvOutputName(index, str);
+            return std::string(str);
+        }, "index"_a)
         .def_property_readonly("sequences", [] (GenTrack &genTrack) {
             py::list result;
             for (int i = 0; i < CONFIG_PATTERN_COUNT; ++i) {
@@ -399,6 +411,12 @@ void register_project(py::module &m) {
             return result;
         })
         .def("clear", &GenTrack::clear)
+    ;
+
+    py::enum_<GenTrack::VoiceConfig>(genTrack, "VoiceConfig")
+        .value("Pitch", GenTrack::VoiceConfig::Pitch)
+        .value("PitchVelocity", GenTrack::VoiceConfig::PitchVelocity)
+        .export_values()
     ;
 
     py::class_<GenSequence> genSequence(m, "GenSequence");
@@ -664,6 +682,14 @@ void register_project(py::module &m) {
         .value("LengthBias", Routing::Target::LengthBias)
         .value("NoteProbabilityBias", Routing::Target::NoteProbabilityBias)
         .value("ShapeProbabilityBias", Routing::Target::ShapeProbabilityBias)
+        .value("GenPulses", Routing::Target::GenPulses)
+        .value("GenVelocity", Routing::Target::GenVelocity)
+        .value("GenSustain", Routing::Target::GenSustain)
+        .value("GenVoicing", Routing::Target::GenVoicing)
+        .value("GenRepeats", Routing::Target::GenRepeats)
+        .value("GenRange", Routing::Target::GenRange)
+        .value("GenAccent", Routing::Target::GenAccent)
+        .value("GenProbability", Routing::Target::GenProbability)
         .value("FirstStep", Routing::Target::FirstStep)
         .value("LastStep", Routing::Target::LastStep)
         .value("RunMode", Routing::Target::RunMode)

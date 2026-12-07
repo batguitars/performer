@@ -62,7 +62,16 @@ public:
         LengthBias,
         NoteProbabilityBias,
         ShapeProbabilityBias,
-        TrackLast = ShapeProbabilityBias,
+        // Gen track targets
+        GenPulses,
+        GenVelocity,
+        GenSustain,
+        GenVoicing,
+        GenRepeats,
+        GenRange,
+        GenAccent,
+        GenProbability,
+        TrackLast = GenProbability,
 
         // Sequence targets
         SequenceFirst,
@@ -105,6 +114,14 @@ public:
         case Target::LengthBias:                return "Length Bias";
         case Target::NoteProbabilityBias:       return "Note P. Bias";
         case Target::ShapeProbabilityBias:      return "Shape P. Bias";
+        case Target::GenPulses:                 return "Gen Pulses";
+        case Target::GenVelocity:               return "Gen Velocity";
+        case Target::GenSustain:                return "Gen Sustain";
+        case Target::GenVoicing:                return "Gen Voicing";
+        case Target::GenRepeats:                return "Gen Repeats";
+        case Target::GenRange:                  return "Gen Range";
+        case Target::GenAccent:                 return "Gen Accent";
+        case Target::GenProbability:            return "Gen Prob.";
 
         case Target::FirstStep:                 return "First Step";
         case Target::LastStep:                  return "Last Step";
@@ -154,6 +171,15 @@ public:
 
         case Target::PlayToggle:                return 26;
         case Target::RecordToggle:              return 27;
+
+        case Target::GenPulses:                 return 28;
+        case Target::GenVelocity:               return 29;
+        case Target::GenSustain:                return 30;
+        case Target::GenVoicing:                return 31;
+        case Target::GenRepeats:                return 32;
+        case Target::GenRange:                  return 33;
+        case Target::GenAccent:                 return 34;
+        case Target::GenProbability:            return 35;
 
         case Target::Last:                      break;
         }

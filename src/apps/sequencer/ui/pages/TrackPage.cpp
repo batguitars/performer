@@ -84,7 +84,7 @@ void TrackPage::setTrack(Track &track) {
         newListModel = &_midiCvTrackListModel;
         break;
     case Track::TrackMode::Gen:
-        _genTrackListModel.setTrack(_project, track.genTrack());
+        _genTrackListModel.setTrack(track.genTrack());
         newListModel = &_genTrackListModel;
         break;
     case Track::TrackMode::Last:

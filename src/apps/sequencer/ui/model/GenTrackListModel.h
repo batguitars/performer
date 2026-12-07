@@ -4,20 +4,17 @@
 
 #include "RoutableListModel.h"
 
-#include "model/Project.h"
 #include "model/GenTrack.h"
 
-// Minimal Gen track page: all generator parameters of the selected pattern
-// as a list (libgen parameter IDs).
+// Track page of a Gen track: voices, CV signals per voice, MIDI output.
 class GenTrackListModel : public RoutableListModel {
 public:
-    void setTrack(Project &project, GenTrack &track) {
-        _project = &project;
+    void setTrack(GenTrack &track) {
         _track = &track;
     }
 
     virtual int rows() const override {
-        return GenSequence::paramCount();
+        return Last;
     }
 
     virtual int columns() const override {
@@ -26,15 +23,26 @@ public:
 
     virtual void cell(int row, int column, StringBuilder &str) const override {
         if (column == 0) {
-            str(GenSequence::paramName(row));
+            str(itemName(Item(row)));
         } else if (column == 1) {
-            sequence().printParam(row, str);
+            switch (Item(row)) {
+            case Voices:        _track->printVoices(str); break;
+            case VoiceConfig:   _track->printVoiceConfig(str); break;
+            case MidiOutput:    _track->printMidiOutput(str); break;
+            case Last:          break;
+            }
         }
     }
 
     virtual void edit(int row, int column, int value, bool shift) override {
-        if (column == 1) {
-            sequence().editParam(row, value, shift);
+        if (column != 1) {
+            return;
+        }
+        switch (Item(row)) {
+        case Voices:        _track->editVoices(value, shift); break;
+        case VoiceConfig:   _track->editVoiceConfig(value, shift); break;
+        case MidiOutput:    _track->editMidiOutput(value, shift); break;
+        case Last:          break;
         }
     }
 
@@ -43,10 +51,22 @@ public:
     }
 
 private:
-    GenSequence &sequence() const {
-        return _track->sequence(_project->selectedPatternIndex());
+    enum Item {
+        Voices,
+        VoiceConfig,
+        MidiOutput,
+        Last
+    };
+
+    static const char *itemName(Item item) {
+        switch (item) {
+        case Voices:        return "Voices";
+        case VoiceConfig:   return "Signals";
+        case MidiOutput:    return "MIDI Out";
+        case Last:          break;
+        }
+        return nullptr;
     }
 
-    Project *_project = nullptr;
     GenTrack *_track = nullptr;
 };

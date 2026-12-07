@@ -93,6 +93,9 @@ enum ProjectVersion {
     // added Track::TrackMode::Gen (GenTrack)
     Version32 = 32,
 
+    // added GenTrack voices, voiceConfig and midiOutput
+    Version33 = 33,
+
     // automatically derive latest version
     Last,
     Latest = Last - 1,

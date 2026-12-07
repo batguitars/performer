@@ -216,6 +216,9 @@ void Routing::writeTarget(Target target, uint8_t tracks, float normalized) {
                     }
                     break;
                 case Track::TrackMode::Gen:
+                    if (isTrackTarget(target)) {
+                        track.genTrack().writeRouted(target, intValue, floatValue);
+                    }
                     break;
                 case Track::TrackMode::Last:
                     break;
@@ -302,6 +305,14 @@ static const TargetInfo targetInfos[int(Routing::Target::Last)] = {
     [int(Routing::Target::LengthBias)]                      = { -8,     8,      -8,     8,      8       },
     [int(Routing::Target::NoteProbabilityBias)]             = { -8,     8,      -8,     8,      8       },
     [int(Routing::Target::ShapeProbabilityBias)]            = { -8,     8,      -8,     8,      8       },
+    [int(Routing::Target::GenPulses)]                       = { 0,      64,     0,      16,     4       },
+    [int(Routing::Target::GenVelocity)]                     = { 1,      127,    1,      127,    10      },
+    [int(Routing::Target::GenSustain)]                      = { 0,      100,    0,      100,    10      },
+    [int(Routing::Target::GenVoicing)]                      = { -16,    16,     -16,    16,     4       },
+    [int(Routing::Target::GenRepeats)]                      = { 0,      48,     0,      16,     4       },
+    [int(Routing::Target::GenRange)]                        = { -24,    24,     -24,    24,     4       },
+    [int(Routing::Target::GenAccent)]                       = { -100,   100,    -100,   100,    10      },
+    [int(Routing::Target::GenProbability)]                  = { -100,   100,    -100,   100,    10      },
     // Sequence targets
     [int(Routing::Target::FirstStep)]                       = { 0,      63,     0,      63,     16      },
     [int(Routing::Target::LastStep)]                        = { 0,      63,     0,      63,     16      },
@@ -349,7 +360,21 @@ void Routing::printTargetValue(Routing::Target target, float normalized, StringB
     case Target::Octave:
     case Target::Transpose:
     case Target::Rotate:
+    case Target::GenVoicing:
+    case Target::GenRange:
         str("%+d", intValue);
+        break;
+    case Target::GenPulses:
+    case Target::GenVelocity:
+    case Target::GenRepeats:
+        str("%d", intValue);
+        break;
+    case Target::GenSustain:
+        str("%d", intValue);
+        break;
+    case Target::GenAccent:
+    case Target::GenProbability:
+        str("%+d%%", intValue);
         break;
     case Target::Offset:
         str("%+.2fV", value * 0.01f);

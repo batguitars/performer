@@ -56,8 +56,10 @@ void Track::gateOutputName(int index, StringBuilder &str) const {
     switch (_trackMode) {
     case TrackMode::Note:
     case TrackMode::Curve:
-    case TrackMode::Gen:
         str("Gate");
+        break;
+    case TrackMode::Gen:
+        _track.gen->gateOutputName(index, str);
         break;
     case TrackMode::MidiCv:
         _track.midiCv->gateOutputName(index, str);
@@ -71,8 +73,10 @@ void Track::cvOutputName(int index, StringBuilder &str) const {
     switch (_trackMode) {
     case TrackMode::Note:
     case TrackMode::Curve:
-    case TrackMode::Gen:
         str("CV");
+        break;
+    case TrackMode::Gen:
+        _track.gen->cvOutputName(index, str);
         break;
     case TrackMode::MidiCv:
         _track.midiCv->cvOutputName(index, str);

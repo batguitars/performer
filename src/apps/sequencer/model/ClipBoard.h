@@ -26,6 +26,7 @@ public:
     void copyNoteSequenceSteps(const NoteSequence &noteSequence, const SelectedSteps &selectedSteps);
     void copyCurveSequence(const CurveSequence &curveSequence);
     void copyCurveSequenceSteps(const CurveSequence &curveSequence, const SelectedSteps &selectedSteps);
+    void copyGenSequence(const GenSequence &genSequence);
     void copyPattern(int patternIndex);
     void copyUserScale(const UserScale &userScale);
 
@@ -34,6 +35,7 @@ public:
     void pasteNoteSequenceSteps(NoteSequence &noteSequence, const SelectedSteps &selectedSteps) const;
     void pasteCurveSequence(CurveSequence &curveSequence) const;
     void pasteCurveSequenceSteps(CurveSequence &curveSequence, const SelectedSteps &selectedSteps) const;
+    void pasteGenSequence(GenSequence &genSequence) const;
     void pastePattern(int patternIndex) const;
     void pasteUserScale(UserScale &userScale) const;
 
@@ -42,6 +44,7 @@ public:
     bool canPasteNoteSequenceSteps() const;
     bool canPasteCurveSequence() const;
     bool canPasteCurveSequenceSteps() const;
+    bool canPasteGenSequence() const;
     bool canPastePattern() const;
     bool canPasteUserScale() const;
 
@@ -53,6 +56,7 @@ private:
         NoteSequenceSteps,
         CurveSequence,
         CurveSequenceSteps,
+        GenSequence,
         Pattern,
         UserScale,
     };
@@ -80,5 +84,5 @@ private:
 
     Project &_project;
     Type _type = Type::None;
-    Container<Track, NoteSequence, NoteSequenceSteps, CurveSequence, CurveSequenceSteps, Pattern, UserScale> _container;
+    Container<Track, NoteSequence, NoteSequenceSteps, CurveSequence, CurveSequenceSteps, GenSequence, Pattern, UserScale> _container;
 };

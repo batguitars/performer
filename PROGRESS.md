@@ -107,3 +107,56 @@ also used by the MIDIbox SEQ V4+ fork). Plan: `~/T1_algorithmic_tracks_plan.md`.
   tracks (as for any version bump).
 - The sanitized copy is made every generator tick; measure the CPU load on
   hardware (P5).
+
+## 2026-12-07: Gen tracks, phase P2 (branch `feature/gen-track`)
+
+Polyphony, track settings, sectioned sequence page and routing targets.
+
+### Done
+
+- Engine: `GenTrackEngine` plays 1-8 voices. A note takes a free voice
+  (released longest ago), else the oldest voice not started on the same tick.
+  Notes starting together are handled lowest first, so with fewer voices than
+  notes the lowest notes play. Note offs carry a note id, so a stolen voice is
+  not released by the old note's off. One sorted event queue (64 entries;
+  note offs before note ons at the same tick).
+- Outputs like a MIDI/CV track: gate per voice; CV outputs carry the pitch of
+  all voices, then (signals "Pitch+Vel") their velocity (0-5 V).
+- MIDI output per track (Off, MIDI ch 1-16, USB ch 1-16): polyphonic note
+  on/off with velocity; nothing is sent while muted. Notes are released on
+  stop, reset and voice stealing.
+- Track page: Voices, Signals, MIDI Out. Saved with the track (Version33;
+  Version32 projects load with 1 voice, pitch only, MIDI off).
+- Sequence page (`GenSequencePage`): F1-F5 select Rhythm, Pitch, Voice,
+  Repeat, Groove; the flags are shown as switches (Poly/Mono, Up/Down,
+  Choke/Tail). Context menu: Init, Copy, Paste, Duplicate, Route. Gen
+  sequences have their own clipboard type.
+- Routing: Transpose and Rotate (existing targets) plus new targets Gen
+  Pulses, Velocity, Sustain, Voicing, Repeats, Range, Accent, Probability
+  (serialised 28-35). A routed value replaces the pattern's value at playback
+  (track wide); the page shows the routed value with the route marker and
+  locks editing.
+- Python bindings: voices/voiceConfig/setMidiOutput, Gen routing targets,
+  per-voice `gateOutput`/`cvOutput`, `genVoiceNote`, and
+  `Environment.takeMidiOutput()` (records the simulator's MIDI output).
+- Tests: 8 new in `tests/ui/gentrack.py` (sections, track settings + save/load,
+  poly voices, fewer voices than notes, velocity CV, MIDI output with matching
+  note offs, no MIDI when muted, routing).
+
+### Verified
+
+- Simulator UI tests 16/16 (two full runs), unit tests 8/8.
+- STM32 release (GCC 6.3.1): text 361,320 (+6,280), data+bss 107,052 of
+  131,072, CCM 47,076 of 65,536 (+4,628: the larger track engines), bin 380,184.
+  GCC 14: bin 370,148.
+- Engine stack: `GenTrackEngine::tick` 216 B, `noteOn` 64 B; the Gen path
+  stays about 1.3 KB of the 4096 B engine task stack.
+
+### Notes / open
+
+- `Routing::isRouted()` flags are static: a test that adds a route must remove
+  it again (the routing engine then clears the flag), or later tests see it.
+- Routed values are track wide (all patterns), like the other track targets.
+- Not yet checked on hardware: MIDI timing with 8 voices, CPU of the
+  per-tick sanitize.
+- P3: cycles, locks, random lanes UI; P4: CC/FX kinds, docs, CHANGELOG.
