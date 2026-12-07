@@ -6,6 +6,8 @@
 #include <string>
 #include <fstream>
 #include <exception>
+#include <algorithm>
+#include <cstring>
 
 namespace py = pybind11;
 using namespace py::literals;
@@ -56,8 +58,8 @@ void register_project(py::module &m) {
         .def(py::init<>())
         .def_property("name", &Project::name, &Project::setName)
         .def_property("slot", &Project::slot, &Project::setSlot)
-        .def_property("tempo", &Project::tempo, &Project::setTempo)
-        .def_property("swing", &Project::swing, &Project::setSwing)
+        .def_property("tempo", &Project::tempo, [] (Project &p, float tempo) { p.setTempo(tempo); })
+        .def_property("swing", &Project::swing, [] (Project &p, int swing) { p.setSwing(swing); })
         .def_property("timeSignature", &Project::timeSignature, &Project::setTimeSignature)
         .def_property("syncMeasure", &Project::syncMeasure, &Project::setSyncMeasure)
         .def_property("scale", &Project::scale, &Project::setScale)
@@ -256,6 +258,28 @@ void register_project(py::module &m) {
         .def_property_readonly("noteTrack", [] (Track &track) { return &track.noteTrack(); })
         .def_property_readonly("curveTrack", [] (Track &track) { return &track.curveTrack(); })
         .def_property_readonly("midiCvTrack", [] (Track &track) { return &track.midiCvTrack(); })
+        .def_property_readonly("genTrack", [] (Track &track) { return &track.genTrack(); })
+        // serialisation round trip (tests): bytes as written to a project file
+        .def("writeBytes", [] (const Track &track) {
+            std::string data;
+            VersionedSerializedWriter writer([&data] (const void *p, size_t len) {
+                data.append(static_cast<const char *>(p), len);
+            }, ProjectVersion::Latest);
+            track.write(writer);
+            return py::bytes(data);
+        })
+        .def("readBytes", [] (Track &track, py::bytes bytes) {
+            std::string data = bytes;
+            size_t pos = 0;
+            VersionedSerializedReader reader([&data, &pos] (void *p, size_t len) {
+                size_t n = std::min(len, data.size() - pos);
+                memcpy(p, data.data() + pos, n);
+                memset(static_cast<char *>(p) + n, 0, len - n);
+                pos += n;
+            }, ProjectVersion::Latest);
+            track.read(reader);
+            return pos == data.size();
+        })
         .def("clear", &Track::clear)
         .def("clearPattern", &Track::clearPattern, "patternIndex"_a)
         .def("copyPattern", &Track::copyPattern, "srcIndex"_a, "dstIndex"_a)
@@ -265,6 +289,7 @@ void register_project(py::module &m) {
         .value("Note", Track::TrackMode::Note)
         .value("Curve", Track::TrackMode::Curve)
         .value("MidiCv", Track::TrackMode::MidiCv)
+        .value("Gen", Track::TrackMode::Gen)
         .export_values()
     ;
 
@@ -349,6 +374,46 @@ void register_project(py::module &m) {
         .export_values()
     ;
 
+
+    // ------------------------------------------------------------------------
+    // PlayState (mutes, for tests)
+    // ------------------------------------------------------------------------
+
+    py::class_<PlayState> playState(m, "PlayState");
+    playState
+        .def("muteTrack", [] (PlayState &ps, int track) { ps.muteTrack(track); }, "track"_a)
+        .def("unmuteTrack", [] (PlayState &ps, int track) { ps.unmuteTrack(track); }, "track"_a)
+    ;
+
+    // ------------------------------------------------------------------------
+    // GenTrack
+    // ------------------------------------------------------------------------
+
+    py::class_<GenTrack> genTrack(m, "GenTrack");
+    genTrack
+        .def_property_readonly("sequences", [] (GenTrack &genTrack) {
+            py::list result;
+            for (int i = 0; i < CONFIG_PATTERN_COUNT; ++i) {
+                result.append(&genTrack.sequence(i));
+            }
+            return result;
+        })
+        .def("clear", &GenTrack::clear)
+    ;
+
+    py::class_<GenSequence> genSequence(m, "GenSequence");
+    genSequence
+        .def_static("paramCount", &GenSequence::paramCount)
+        .def_static("paramName", &GenSequence::paramName, "id"_a)
+        .def("param", &GenSequence::param, "id"_a)
+        .def("setParam", &GenSequence::setParam, "id"_a, "value"_a)
+        .def("printParam", [] (const GenSequence &s, int id) {
+            FixedStringBuilder<32> str;
+            s.printParam(id, str);
+            return std::string(str);
+        }, "id"_a)
+        .def("clear", &GenSequence::clear)
+    ;
 
     // ------------------------------------------------------------------------
     // MidiCvTrack

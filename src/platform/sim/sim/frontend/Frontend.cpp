@@ -161,6 +161,18 @@ void Frontend::setup() {
     SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
     SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 8);
 
+    // Some OpenGL drivers (e.g. Mesa llvmpipe on X11) have no visual with
+    // multisampling: creating the window would fail. Fall back to no
+    // multisampling then.
+    SDL_Window *probe = SDL_CreateWindow("", 0, 0, 1, 1, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+    if (probe) {
+        SDL_DestroyWindow(probe);
+    } else {
+        std::cerr << "No OpenGL multisampling (" << SDL_GetError() << "), using none" << std::endl;
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
+    }
+
     setupWindow();
     setupMidi();
     setupInstruments();

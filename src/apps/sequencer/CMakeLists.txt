@@ -1,6 +1,8 @@
 set(update_file "UPDATE.DAT")
 
 set(sources
+    # libgen (MIT, vendored copy)
+    ../../libs/libgen/gen.c
     # asteroids
     asteroids/Asteroids.cpp
     # engine
@@ -9,6 +11,7 @@ set(sources
     engine/CurveTrackEngine.cpp
     engine/CvInput.cpp
     engine/CvOutput.cpp
+    engine/GenTrackEngine.cpp
     engine/Engine.cpp
     engine/MidiCvTrackEngine.cpp
     engine/MidiLearn.cpp
@@ -32,6 +35,8 @@ set(sources
     model/CurveSequence.cpp
     model/CurveTrack.cpp
     model/FileManager.cpp
+    model/GenSequence.cpp
+    model/GenTrack.cpp
     model/MidiCvTrack.cpp
     model/MidiOutput.cpp
     model/Model.cpp

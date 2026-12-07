@@ -7,6 +7,7 @@
 #include "NoteTrack.h"
 #include "CurveTrack.h"
 #include "MidiCvTrack.h"
+#include "GenTrack.h"
 
 #include "core/Debug.h"
 #include "core/math/Math.h"
@@ -34,6 +35,7 @@ public:
         Note,
         Curve,
         MidiCv,
+        Gen,
         Last,
         Default = Note
     };
@@ -43,6 +45,7 @@ public:
         case TrackMode::Note:   return "Note";
         case TrackMode::Curve:  return "Curve";
         case TrackMode::MidiCv: return "MIDI/CV";
+        case TrackMode::Gen:    return "Gen";
         case TrackMode::Last:   break;
         }
         return nullptr;
@@ -53,6 +56,7 @@ public:
         case TrackMode::Note:   return 0;
         case TrackMode::Curve:  return 1;
         case TrackMode::MidiCv: return 2;
+        case TrackMode::Gen:    return 3;
         case TrackMode::Last:   break;
         }
         return 0;
@@ -109,6 +113,11 @@ public:
     const MidiCvTrack &midiCvTrack() const { SANITIZE_TRACK_MODE(_trackMode, TrackMode::MidiCv); return *_track.midiCv; }
           MidiCvTrack &midiCvTrack()       { SANITIZE_TRACK_MODE(_trackMode, TrackMode::MidiCv); return *_track.midiCv; }
 
+    // genTrack
+
+    const GenTrack &genTrack() const { SANITIZE_TRACK_MODE(_trackMode, TrackMode::Gen); return *_track.gen; }
+          GenTrack &genTrack()       { SANITIZE_TRACK_MODE(_trackMode, TrackMode::Gen); return *_track.gen; }
+
     //----------------------------------------
     // Methods
     //----------------------------------------
@@ -155,11 +164,12 @@ private:
     TrackMode _trackMode;
     int8_t _linkTrack;
 
-    Container<NoteTrack, CurveTrack, MidiCvTrack> _container;
+    Container<NoteTrack, CurveTrack, MidiCvTrack, GenTrack> _container;
     union {
         NoteTrack *note;
         CurveTrack *curve;
         MidiCvTrack *midiCv;
+        GenTrack *gen;
     } _track;
 
     friend class Project;

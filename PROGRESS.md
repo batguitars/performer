@@ -45,3 +45,62 @@
 - [ ] CI runs twice on PR branches (`push` + `pull_request`); consider limiting `push` to `master` and tags.
 - [ ] Local dev setup: `make tools_install` downloads an x86-64 toolchain, which runs only
       under emulation on ARM64 hosts. Prefer `setup_stm32_system` there.
+
+## 2026-12-07: Gen tracks, phase P1 (branch `feature/gen-track`)
+
+T-1-style algorithmic tracks from the shared MIT library libgen (`~/libgen`,
+also used by the MIDIbox SEQ V4+ fork). Plan: `~/T1_algorithmic_tracks_plan.md`.
+
+### Done
+
+- `src/libs/libgen/`: vendored copy of libgen (commit c36e1b6, MIT), compiled
+  with the sequencer sources.
+- Model: `Track::TrackMode::Gen` (serialised as 3), `GenTrack` with one
+  `GenSequence` per pattern (+ snapshot). A `GenSequence` holds libgen's
+  `gen_track_t`; it is saved as libgen's versioned packed block with a length
+  byte (`ProjectVersion::Version32`). Parameters are edited by libgen
+  parameter ID; pulses and rotate stay within the steps, the pitch menu is
+  kept as entered. Pattern copy/paste and clear work.
+- Engine: `GenTrackEngine` calls `gen_tick()` every 2 engine ticks (96 PPQN)
+  from the start of a bar, on a sanitized copy of the parameters. Mono: one
+  gate and one CV (lowest note of a chord, CV = (note - 60) / 12), queued in
+  time order; swing applies. Muted tracks keep generating without gate/CV.
+  The MIDI output follows gate/CV as for note tracks.
+- UI (minimal): the Sequence and Track pages of a Gen track show all
+  generator parameters as a list (`GenTrackListModel`; division, scale,
+  style, phrase, groove and note names).
+- Tests: `tests/ui/gentrack.py` (parameters, playback with gate count and
+  CV, chord -> lowest note, mute, save/load round trip, editing on the Track
+  page). Python bindings: `Track.genTrack`, `writeBytes/readBytes`,
+  `GenSequence`, `PlayState.muteTrack`, `Engine` gate/CV/activity.
+- Simulator window: falls back to no multisampling when the OpenGL driver
+  has no 8x MSAA visual (Mesa llvmpipe on X11: window creation failed, then
+  "Failed to create NanoVG context!" and a segfault).
+- Simulator start: if `assets/` is not in the current directory, the
+  simulator changes to the nearest directory above the executable that has it
+  (before, starting it elsewhere gave a white panel without labels).
+- Fixed the `tempo`/`swing` Python setters (pybind11 doesn't use the default
+  `routed` argument); `test_edit_swing`/`test_edit_tempo` failed before.
+
+### Verified
+
+- Simulator UI tests 9/9 (6 new), unit tests 8/8 (ctest).
+- STM32 release (STM32F405RGT6: 1 MB flash, 128 KB RAM + 64 KB CCM):
+  text 355,040 B, .data 6,180 + .bss 100,824 = 107,004 of 131,072 B RAM,
+  CCM 42,448 of 65,536 B, `sequencer.bin` 373,596 B. The GCC 14 build
+  (`build/stm32/release-gcc14`) builds without warnings in the new code,
+  `sequencer.bin` 362,972 B. Gen adds 256 B of static
+  buffers; the track container does not grow (`GenTrack` ~1.2 KB).
+- Engine stack (-fstack-usage): `GenTrackEngine::tick` 200 B, `gen_tick`
+  280 B, whole Gen path about 1.2 KB of the 4,096 B engine task stack.
+
+### Open
+
+- P2: G2-G5 UI, polyphony (voices over several CV outputs and MIDI), routing
+  targets. P3: cycles, locks, random lanes. P4: CC/FX tracks, docs, CHANGELOG.
+  P5: hardware test (CPU via engine profiler, `UPDATE.DAT`).
+- Mono gate: overlapping notes are legato (no retrigger), as for note tracks.
+- Older firmware has no check for newer project versions and misreads Gen
+  tracks (as for any version bump).
+- The sanitized copy is made every generator tick; measure the CPU load on
+  hardware (P5).
