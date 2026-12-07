@@ -93,18 +93,26 @@ private:
 
 class MouseWheelEvent : public Event {
 public:
-    MouseWheelEvent(const Vector2i &scroll) :
-        _scroll(scroll)
+    MouseWheelEvent(const Vector2i &scroll, float preciseY) :
+        _scroll(scroll),
+        _preciseY(preciseY)
     {}
 
     const Vector2i &scroll() const { return _scroll; }
+    // vertical scroll with fractions (trackpads send many small amounts)
+    float preciseY() const { return _preciseY; }
 
     static MouseWheelEvent fromSDL(const SDL_MouseWheelEvent &e) {
-        return MouseWheelEvent(Vector2i(e.x, e.y));
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+        return MouseWheelEvent(Vector2i(e.x, e.y), e.preciseY);
+#else
+        return MouseWheelEvent(Vector2i(e.x, e.y), float(e.y));
+#endif
     }
 
 private:
     Vector2i _scroll;
+    float _preciseY;
 };
 
 } // namespace sim

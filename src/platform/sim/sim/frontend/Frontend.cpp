@@ -269,6 +269,7 @@ void Frontend::setupFrontpanel() {
         }
         case Frontpanel::Widget::Encoder: {
             _encoder = _window->createWidget<Encoder>(origin - size / 2, size, SDLK_SPACE);
+            _encoder->setTurnKeys(SDLK_DOWN, SDLK_UP);
             _encoder->setButtonCallback([this] (bool pressed) {
                 _simulator.writeEncoder(pressed ? EncoderEvent::Down : EncoderEvent::Up);
             });

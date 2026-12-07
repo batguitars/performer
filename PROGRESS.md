@@ -79,6 +79,9 @@ also used by the MIDIbox SEQ V4+ fork). Plan: `~/T1_algorithmic_tracks_plan.md`.
 - Simulator start: if `assets/` is not in the current directory, the
   simulator changes to the nearest directory above the executable that has it
   (before, starting it elsewhere gave a white panel without labels).
+- Simulator encoder: Up/Down arrow keys turn it (Space presses it, as
+  before); scrolling uses SDL's fractional values, so slow trackpad scrolls
+  add up instead of being lost.
 - Fixed the `tempo`/`swing` Python setters (pybind11 doesn't use the default
   `routed` argument); `test_edit_swing`/`test_edit_tempo` failed before.
 

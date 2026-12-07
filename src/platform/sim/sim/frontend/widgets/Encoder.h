@@ -23,6 +23,12 @@ public:
         _valueCallback = callback;
     }
 
+    // keys that turn the encoder one step left/right (held: repeats)
+    void setTurnKeys(SDL_Keycode left, SDL_Keycode right) {
+        _leftKeycode = left;
+        _rightKeycode = right;
+    }
+
     virtual void update() override {
     }
 
@@ -45,6 +51,11 @@ public:
     }
 
     virtual void onKeyDown(KeyEvent &e) override {
+        if (e.keycode() == _leftKeycode || e.keycode() == _rightKeycode) {
+            setValue(_value + (e.keycode() == _rightKeycode ? 1 : -1));
+            e.consume();
+            return;
+        }
         if (!_pressed && e.keycode() == _keycode) {
             setPressed(true);
             e.consume();
@@ -87,9 +98,11 @@ public:
     }
 
     virtual void onMouseWheel(MouseWheelEvent &e) override {
-        _deltaValue += e.scroll().y();
-        setValue(_value + _deltaValue / ScrollDivider);
-        _deltaValue %= ScrollDivider;
+        // fractions add up, so slow trackpad scrolls turn the encoder too
+        _deltaValue += e.preciseY();
+        int steps = int(_deltaValue / ScrollDivider);
+        setValue(_value + steps);
+        _deltaValue -= steps * ScrollDivider;
     }
 
 private:
@@ -112,14 +125,16 @@ private:
         }
     }
 
-    static const int ScrollDivider = 4;
+    static constexpr float ScrollDivider = 4.f;
     static const int Ticks = 24;
 
     SDL_Keycode _keycode;
     bool _pressed = false;
     bool _hovered = false;
     int _value = 0;
-    int _deltaValue = 0;
+    float _deltaValue = 0.f;
+    SDL_Keycode _leftKeycode = -1;
+    SDL_Keycode _rightKeycode = -1;
     Vector2i _lastPos;
 
     std::function<void(bool)> _buttonCallback;
