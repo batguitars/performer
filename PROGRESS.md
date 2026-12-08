@@ -360,7 +360,7 @@ Polyphony, track settings, sectioned sequence page and routing targets.
 - Manual: keyboard, Harmony, Free Div./Time, Hand Pulses; open items
   updated (new: the Gen user scale isn't editable here).
 
-## 2026-12-08: Gen user scale on the PITCH keyboard (commit pending)
+## 2026-12-08: Gen user scale on the PITCH keyboard (commit ec13948)
 
 - PITCH row Keys Edit (Note Menu / User Scale): in User Scale, step keys
   1-12 toggle the semitones above the root and select Scale = User (the
