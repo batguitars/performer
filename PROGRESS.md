@@ -161,7 +161,7 @@ Polyphony, track settings, sectioned sequence page and routing targets.
   per-tick sanitize.
 - P3: cycles, locks, random lanes UI; P4: CC/FX kinds, docs, CHANGELOG.
 
-## 2026-12-08: Gen tracks manual
+## 2026-12-08: Gen tracks manual (commit c24340d)
 
 - `doc/GenTracks.md`: user manual for Gen tracks (P2 state): creating a Gen
   track, Track page (voices, signals, MIDI out), output numbering, the five
@@ -170,7 +170,7 @@ Polyphony, track settings, sectioned sequence page and routing targets.
 - The SEQ V4+ has its own page: `apps/sequencers/midibox_seq_v4/doc/gen_tracks_manual.txt`
   in ~/mios32.
 
-## 2026-12-08: Gen tracks, step keys
+## 2026-12-08: Gen tracks, step keys (commit c24340d)
 
 - Gen Sequence page: the step LEDs show the pulses (green) and the playhead
   (red, only for the pattern playing); step keys toggle pulses
@@ -184,7 +184,7 @@ Polyphony, track settings, sectioned sequence page and routing targets.
 - STM32: text 362,120 (+800), CCM 47,080; GCC 14 bin 371,428.
 - Manual `doc/GenTracks.md`: section "Step keys".
 
-## 2026-12-08: Gen tracks, phase P3 (cycles, step locks, retrigger, random lanes)
+## 2026-12-08: Gen tracks, phase P3 (cycles, step locks, retrigger, random lanes; commit e152639)
 
 ### Done
 
@@ -223,7 +223,7 @@ Polyphony, track settings, sectioned sequence page and routing targets.
 - A failing UI test makes the next test crash ("only one volume"): the
   traceback keeps the simulator alive. Run single tests to see all failures.
 
-## 2026-12-08: Gen tracks, phase P4 (CC and FX tracks)
+## 2026-12-08: Gen tracks, phase P4 (CC and FX tracks; commit 960b814)
 
 ### Done
 
