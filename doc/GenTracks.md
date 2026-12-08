@@ -156,6 +156,7 @@ steps. So does the pattern copy and paste of the Pattern page.
 | Transpose  | ±24 | In scale steps |
 | Harmony    | turn | Each turn moves one note of the chord one scale step up (right) or down (left), to a scale note not in the menu yet: the note with the smallest move, ties in turn. Turning back moves another note (no undo) |
 | Keyboard   | C-1..C9 octaves | The octave of the step key keyboard |
+| Keys Edit  | Note Menu, User Scale | What the step key keyboard edits |
 
 **Keyboard:** in the PITCH section, step keys 1-12 are one octave (C to B,
 of the Keyboard row; C4-B4 at first): a key adds its note to the note menu,
@@ -164,6 +165,13 @@ green = the note is in the menu, red = keys 15/16 (while the octave can
 move). The menu keeps at least 1 and at most 8 notes. In a cycle slot or a
 lock step the keys change the slot's or step's menu. FX tracks: the LEDs
 show the notes held, the keys do nothing.
+
+**User scale:** with Keys Edit = User Scale, step keys 1-12 are the 12
+semitones from the root (key 1 = the root, key 2 = a semitone above, ...):
+a key takes the note out of the scale or puts it back, and selects Scale =
+User. LEDs: green = in the scale; key 1 (yellow) is the root, which always
+stays. The user scale is the same in all cycles and steps (all 12 notes at
+first, like Chrom).
 
 ### F3 VOICE
 
@@ -398,9 +406,6 @@ its own value for a routed parameter plays its own value.
   play nothing without notes (no pass-through).
 - **Random lanes per track:** unlike the SEQ V4+, where each pattern has
   its own; a pattern change keeps the lanes.
-- **User scale:** Scale = User plays the Gen user scale, which can't be
-  edited on the PER|FORMER yet (all 12 notes, like Chrom; the SEQ V4+ edits
-  it with its keyboard).
 - **Older firmware:** it does not know track mode Gen or project version 35,
   so don't load such projects on it. Projects from earlier builds of this
   branch (versions 32-34) load with what they lack at its defaults: 4 empty

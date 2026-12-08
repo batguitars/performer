@@ -359,3 +359,14 @@ Polyphony, track settings, sectioned sequence page and routing targets.
   and release-gcc14 build.
 - Manual: keyboard, Harmony, Free Div./Time, Hand Pulses; open items
   updated (new: the Gen user scale isn't editable here).
+
+## 2026-12-08: Gen user scale on the PITCH keyboard (commit pending)
+
+- PITCH row Keys Edit (Note Menu / User Scale): in User Scale, step keys
+  1-12 toggle the semitones above the root and select Scale = User (the
+  root stays; LEDs: scale notes, root yellow). GenSequence userScale /
+  toggleUserScaleNote; binding userScale.
+- Test `test_pitch_keyboard_user_scale` (also checks that a played D4 is
+  quantized). UI tests 56/56 (release twice, ASan), unit tests 8/8; STM32
+  release (.text 396,680, .data 6,380, .bss 101,200, CCM 47,972) and
+  release-gcc14 build. Manual updated; the user scale open item is done.

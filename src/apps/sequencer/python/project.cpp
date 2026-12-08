@@ -483,6 +483,7 @@ void register_project(py::module &m) {
         .def_property("freeDiv", &GenSequence::freeDiv, &GenSequence::setFreeDiv)
         .def_property("repFreeDiv", &GenSequence::repFreeDiv, &GenSequence::setRepFreeDiv)
         .def_property_readonly("pulsesAdded", &GenSequence::pulsesAdded)
+        .def_property_readonly("userScale", &GenSequence::userScale)
         .def_property_readonly("pulsesRemoved", &GenSequence::pulsesRemoved)
         .def("pitches", [] (GenSequence &s) {
             py::list result;

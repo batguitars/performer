@@ -294,6 +294,16 @@ void GenSequencePage::updateLeds(Leds &leds) {
         return;
     }
 
+    if (section == Section::Pitch && _listModel.keyTarget() == GenSequenceListModel::KeyTarget::Scale) {
+        // user scale: keys 1-12 = semitones above the root (green: in the
+        // scale; key 1, the root, yellow: it always is)
+        for (int i = 0; i < StepCount; ++i) {
+            bool green = i < 12 && seq.userScaleNote(i);
+            leds.set(MatrixMap::fromStep(i), i == 0, green);
+        }
+        return;
+    }
+
     if (section == Section::Pitch) {
         // keyboard: green = note in the menu of the edit target (FX: the
         // notes held), keys 15/16 (red): octave down/up
@@ -494,6 +504,15 @@ void GenSequencePage::newProbPhase() {
 // Pitch section: keys 1-12 add/remove notes of the menu (in the edit
 // target), keys 15/16 move the keyboard an octave down/up
 void GenSequencePage::pitchKey(int index) {
+    if (_listModel.keyTarget() == GenSequenceListModel::KeyTarget::Scale) {
+        // user scale: the same in all cycles and steps; selects Scale = User
+        if (index == 0) {
+            showMessage("THE ROOT STAYS IN THE SCALE");
+        } else if (index < 12) {
+            sequence().toggleUserScaleNote(index);
+        }
+        return;
+    }
     if (index == 14 || index == 15) {
         _listModel.setKeyOctave(_listModel.keyOctave() + (index == 15 ? 1 : -1));
         return;

@@ -85,6 +85,10 @@ public:
     int keyOctave() const { return _keyOctave; }
     void setKeyOctave(int octave) { _keyOctave = clamp(octave, 0, KeyOctaveMax); }
     bool isFx() const { return _fx != nullptr; }
+
+    // Pitch section: what the keyboard edits
+    enum class KeyTarget : uint8_t { Menu, Scale, Last };
+    KeyTarget keyTarget() const { return _keyTarget; }
     void setLane(int lane) { _lane = clamp(lane, 0, GEN_R_COUNT - 1); }
 
     // result of the last edit (the page shows a message), then Ok again
@@ -184,6 +188,9 @@ public:
             break;
         case Kind::KeyOctave:
             str("C%d-B%d", _keyOctave - 1, _keyOctave - 1);
+            break;
+        case Kind::KeyTarget:
+            str(_keyTarget == KeyTarget::Menu ? "Note Menu" : "User Scale");
             break;
         case Kind::FreeDiv:
             printTicks(sequence().freeDiv(), sequence().gen().division == GEN_DIV_FREE, str);
@@ -291,6 +298,9 @@ public:
         case Kind::KeyOctave:
             setKeyOctave(_keyOctave + value);
             break;
+        case Kind::KeyTarget:
+            _keyTarget = ModelUtils::adjustedEnum(_keyTarget, value);
+            break;
         // free divisions: the same in all cycles and steps; Shift: 1/16 steps
         case Kind::FreeDiv:
             seq.setFreeDiv(seq.freeDiv() + value * (shift ? GEN_PPQN / 4 : 1));
@@ -331,6 +341,7 @@ private:
         Length,
         Harmony,
         KeyOctave,
+        KeyTarget,
         FreeDiv,
         RepFreeDiv,
         HandPulses,
@@ -345,7 +356,7 @@ private:
         const char *on;
     };
 
-    static constexpr int MaxRows = 14;
+    static constexpr int MaxRows = 15;
 
     // ticks at GEN_PPQN, with the note value when it is one; in brackets
     // when the division doesn't use it
@@ -435,6 +446,7 @@ private:
                 P("Transpose", GEN_P_TRANSPOSE),
                 S("Harmony", Harmony),
                 S("Keyboard", KeyOctave),
+                S("Keys Edit", KeyTarget),
                 { nullptr }
             },
             {   // Voice
@@ -506,6 +518,7 @@ private:
     int8_t _copySource = -1;
     uint8_t _lane = GEN_R_VELOCITY;
     uint8_t _keyOctave = 5;
+    KeyTarget _keyTarget = KeyTarget::Menu;
     bool _handPulsesCleared = false;
     GenSequence::EditResult _editResult = GenSequence::EditResult::Ok;
     const gen_fx_t *_fx = nullptr;

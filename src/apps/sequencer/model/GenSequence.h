@@ -111,6 +111,21 @@ public:
     int repFreeDiv() const { return _gen.rep_free_div; }
     void setRepFreeDiv(int ticks) { _gen.rep_free_div = clamp(ticks, GEN_FREE_DIV_MIN, GEN_FREE_DIV_MAX); }
 
+    // user scale: bit n = n semitones above the root (bit 0, the root, is
+    // always set); the same in all cycles and steps. Toggling a note also
+    // selects Scale = User.
+    int userScale() const { return _gen.user_scale; }
+    bool userScaleNote(int semitone) const { return semitone >= 0 && semitone < 12 && (_gen.user_scale & (1 << semitone)); }
+    void toggleUserScaleNote(int semitone) {
+        if (semitone <= 0 || semitone >= 12) {
+            return; // the root stays
+        }
+        _gen.user_scale ^= uint16_t(1 << semitone);
+        if (_gen.scale != GEN_SCALE_USER) {
+            setParam(GEN_P_SCALE, GEN_SCALE_USER);
+        }
+    }
+
     // pulses changed by hand (the same in all cycles and steps)
     int pulsesAdded() const { return __builtin_popcountll(_gen.add_mask); }
     int pulsesRemoved() const { return __builtin_popcountll(_gen.del_mask); }

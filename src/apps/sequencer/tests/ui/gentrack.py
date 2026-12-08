@@ -751,6 +751,36 @@ class GenTrackTest(tf.UiTest):
         c.press("step%d" % (only % 12 + 1)).wait()
         self.assertEqual(seq.pitches(), [only], "the last note stays")
 
+    def test_pitch_keyboard_user_scale(self):
+        # PITCH row Keys Edit (15th) = User Scale: keys 2-12 toggle the
+        # semitones above the root and select Scale = User; the root stays
+        seq = self.genTrack().genTrack.sequences[0]
+        seq.setParam(P_PULSES, 16)
+        seq.setParam(P_NUM_PITCHES, 1)
+        seq.setParam(P_PITCH0, 62)  # D4, root C
+        scale = self.paramId("Scale")
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        c.press("f2").wait()
+        for _ in range(14):
+            c.right()
+        c.encoder().right().encoder().wait()
+        self.assertEqual(seq.userScale, 0x0fff)
+        c.press("step3").wait()  # D out of the scale
+        self.assertEqual(seq.userScale, 0x0fff & ~(1 << 2))
+        self.assertEqual(seq.printParam(scale), "User")
+        self.assertEqual(self.stepLed(2), (False, False))
+        self.assertEqual(self.stepLed(0), (True, True), "root: yellow")
+        c.press("step1").wait()
+        self.assertEqual(seq.userScale, 0x0fff & ~(1 << 2), "the root stays")
+        self.assertEqual(seq.pitches(), [62], "the note menu is not edited")
+        c.press("play")
+        c.wait(300)
+        note = self.env.sequencer.engine.genVoiceNote(0, 0)
+        c.press("play")
+        self.assertNotEqual(note, 62, "D is quantized to the scale")
+        self.assertIn(note, (61, 63))
+
     def test_harmony(self):
         # PITCH row Harmony (13th): one note moves one scale step per turn
         seq = self.genTrack().genTrack.sequences[0]
