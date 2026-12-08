@@ -1,9 +1,9 @@
 # Gen tracks
 
-Status: draft (2026-12-08), branch `feature/gen-track`, phase P4 (track
-types Note, CC and FX).
-Simulator only, not yet tested on hardware. The open items are listed at
-the end.
+Status: draft (2026-12-08), branch `feature/gen-track`: track types Note,
+CC and FX, cycles, step locks, random lanes, CC step locks, keyboard and
+user scale. Tested in the simulator only; the hardware test is next. The
+open items are listed at the end.
 
 A Gen track does not play programmed steps. A small set of parameters
 describes it: steps, pulses, division, a menu of notes, a style and so on.
@@ -401,7 +401,9 @@ its own value for a routed parameter plays its own value.
 ## Not yet / open
 
 - **Hardware:** not yet tested. MIDI timing with 8 voices and the CPU load
-  are still to measure.
+  are still to measure (an estimate from the libgen benchmark: a few
+  percent of the CPU for busy tracks; the MIDI port is the limit first).
+- **Random channel lane:** the T-1 target is not in libgen yet.
 - **CC tracks:** no cycles for the knobs (as on the SEQ V4+). FX tracks
   play nothing without notes (no pass-through).
 - **Random lanes per track:** unlike the SEQ V4+, where each pattern has

@@ -370,3 +370,18 @@ Polyphony, track settings, sectioned sequence page and routing targets.
   quantized). UI tests 56/56 (release twice, ASan), unit tests 8/8; STM32
   release (.text 396,680, .data 6,380, .bss 101,200, CCM 47,972) and
   release-gcc14 build. Manual updated; the user scale open item is done.
+
+## 2026-12-08: firmware for the hardware test (performer 8aef8ef)
+
+- Clean STM32 builds of 8aef8ef: release (GCC 6.3) UPDATE.DAT 415,936 B,
+  SHA-256 ceb678ecaea354d7...; release-gcc14 UPDATE.DAT 409,908 B,
+  b20d09b5d32825d3... (.text 396,680, .data 6,380, .bss 101,200, CCM
+  47,972).
+- Hardware checklist ~/gen_tracks_hardware_test.md: new tests P2.4/P2.5
+  (Free Div./Free Time), P3.6-P3.10 (keyboard, cycle slot, harmony, user
+  scale, hand pulses); P1.3 now in the RHYTHM section. Manual status
+  updated; open item: random channel lane.
+
+### Open
+
+- [ ] Hardware test (checklist above), then PRs into master.
