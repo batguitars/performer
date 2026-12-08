@@ -28,6 +28,17 @@ void register_sequencer(py::module &m) {
     engine
         .def("gateOutput", [] (Engine &engine, int trackIndex, int index) { return engine.trackEngine(trackIndex).gateOutput(index); }, "trackIndex"_a, "index"_a = 0)
         .def("cvOutput", [] (Engine &engine, int trackIndex, int index) { return engine.trackEngine(trackIndex).cvOutput(index); }, "trackIndex"_a, "index"_a = 0)
+        .def("genFxNotes", [] (Engine &engine, int trackIndex) {
+            py::list result;
+            auto &trackEngine = engine.trackEngine(trackIndex);
+            if (trackEngine.trackMode() == Track::TrackMode::Gen) {
+                const auto &fx = trackEngine.as<GenTrackEngine>().fxNotes();
+                for (int i = 0; i < fx.count; ++i) {
+                    result.append(int(fx.notes[i]));
+                }
+            }
+            return result;
+        }, "trackIndex"_a)
         .def("genVoiceNote", [] (Engine &engine, int trackIndex, int voice) -> int {
             auto &trackEngine = engine.trackEngine(trackIndex);
             return trackEngine.trackMode() == Track::TrackMode::Gen ? trackEngine.as<GenTrackEngine>().voiceNote(voice) : -1;

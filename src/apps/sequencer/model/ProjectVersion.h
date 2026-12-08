@@ -99,6 +99,9 @@ enum ProjectVersion {
     // added GenSequence cycles and locks, GenTrack random lanes
     Version34 = 34,
 
+    // added GenTrack kind, CC knobs, FX source and hold
+    Version35 = 35,
+
     // automatically derive latest version
     Last,
     Latest = Last - 1,

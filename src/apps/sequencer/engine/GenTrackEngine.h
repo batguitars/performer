@@ -17,6 +17,7 @@ public:
         TrackEngine(engine, model, track, linkedTrackEngine),
         _genTrack(track.genTrack())
     {
+        gen_fx_reset(&_fx);
         reset();
     }
 
@@ -28,6 +29,8 @@ public:
     virtual void update(float dt) override;
 
     virtual void changePattern() override;
+
+    virtual bool receiveMidi(MidiPort port, const MidiMessage &message) override;
 
     virtual bool activity() const override { return _activity; }
     virtual bool gateOutput(int index) const override;
@@ -41,6 +44,16 @@ public:
     int currentCycle() const { return gen_cycle_current(&_sequence->cycles(), &_state); }
     // lane step playing now (0..15) of a random target
     int randomPos(int target) const;
+    // FX: notes held from MIDI in (the chord), count
+    const gen_fx_t &fxNotes() const { return _fx; }
+
+    // CC: a knob was edited, send its value now (UI task; done in update())
+    void touchKnob(int knob) { if (knob >= 0 && knob < GEN_CC_KNOBS) _touchKnob[knob] = 1; }
+    // CC: send the preset knobs now
+    void sendPresets() { _sendPresets = 1; }
+    // CC: value of a knob now (0..127)
+    int knobOutput(int knob) const { return _ccOut[knob]; }
+
     // notes started since the reset (for tests)
     uint32_t noteCount() const { return _noteCount; }
     // MIDI note of a sounding voice, -1 if the voice is off (for tests)
@@ -79,6 +92,11 @@ private:
     void noteOff(int voiceIndex);
     void releaseAll();
     void sendMidiNote(const Voice &voice, bool on);
+    void sendCc(int cc, int value);
+    void tickNotes(uint32_t tick, uint32_t genTick);
+    void tickCc(uint32_t genTick);
+    void updateCcOutputs();
+    void syncKind();
 
     GenTrack &_genTrack;
     GenSequence *_sequence;
@@ -91,6 +109,14 @@ private:
 
     bool _activity;
     std::array<Voice, MaxVoices> _voices{};
+
+    GenTrack::Kind _kind = GenTrack::Kind::Note;
+    gen_fx_t _fx;
+    gen_cc_state_t _ccState;
+    uint32_t _ccTick = 0;                       // generator tick of the CCs
+    std::array<uint8_t, GEN_CC_KNOBS> _ccOut{};
+    std::array<volatile uint8_t, GEN_CC_KNOBS> _touchKnob{};
+    volatile uint8_t _sendPresets = 0;
 
     static constexpr int QueueSize = 64;
     SortedQueue<Event, QueueSize, EventCompare> _queue;

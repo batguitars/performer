@@ -3,6 +3,7 @@
 #include "ListPage.h"
 
 #include "ui/model/GenSequenceListModel.h"
+#include "ui/model/GenCcListModel.h"
 
 // Sequence page of a Gen track: the generator parameters of the selected
 // pattern. F1-F5 select the sections Rhythm, Pitch, Voice, Repeat, Groove,
@@ -44,6 +45,16 @@ private:
 
     GenSequence &sequence();
 
+    // CC tracks use their own list (the knobs)
+    bool isCc();
+    void syncListModel();
+    GenTrackEngine *genEngine();
+    void drawCc(Canvas &canvas);
+    void updateCcLeds(Leds &leds);
+    void ccKeyPress(KeyPressEvent &event);
+
     GenSequenceListModel _listModel;
+    GenCcListModel _ccListModel;
+    bool _ccMode = false;
     int _stepPage = 0;
 };

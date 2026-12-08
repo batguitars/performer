@@ -31,7 +31,9 @@ private:
     void pasteTrackSetup();
     void initRoute();
 
-    RoutableListModel *_listModel;
+    // nullptr: the first setTrack() always sets the list (was uninitialised:
+    // a stale value could skip setListModel() and leave a list without track)
+    RoutableListModel *_listModel = nullptr;
     NoteTrackListModel _noteTrackListModel;
     CurveTrackListModel _curveTrackListModel;
     MidiCvTrackListModel _midiCvTrackListModel;

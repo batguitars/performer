@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased (branch `feature/gen-track`)
+
+#### Improvements
+
+- New track mode _Gen_: algorithmic tracks generated live from a few parameters (Euclidean rhythm, note menu, styles, phrase, repeater, groove), with the libgen library shared with the MIDIbox SEQ V4+ fork. See `doc/GenTracks.md`
+- Gen tracks play 1-8 voices on gate/CV outputs (pitch, optional velocity) and polyphonic MIDI
+- Gen sequence page with sections; step keys show and edit pulses, step locks, retrigger steps, cycle slots and random lanes
+- Cycles (up to 16 variations played one per loop), per-step locks, retrigger steps and random lanes
+- Gen track types _CC_ (14 knobs as MIDI CCs and CV outputs, with presets and random lanes) and _FX_ (notes held on a MIDI input replace the note menu)
+- Routing targets _Gen Pulses_, _Gen Velocity_, _Gen Sustain_, _Gen Voicing_, _Gen Repeats_, _Gen Range_, _Gen Accent_, _Gen Prob._; _Transpose_ and _Rotate_ also apply to Gen tracks
+- Simulator: runs from any directory (finds its assets), falls back to no multisampling, Up/Down arrow keys and precise scrolling turn the encoder
+
+#### Fixes
+
+- Track page: the list pointer was not initialised and could keep a list without a track (crash when switching to a track of another mode)
+- Python test bindings: tempo and swing setters
+
 ## v0.1.42 (6 June 2022)
 
 #### Fixes

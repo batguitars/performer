@@ -91,6 +91,9 @@ public:
         return _track->sequence(_project->selectedPatternIndex());
     }
 
+    // FX track: the notes held (shown instead of the note menu), else nullptr
+    void setFxNotes(const gen_fx_t *fx) { _fx = fx; }
+
     virtual int rows() const override {
         int count = 0;
         while (count < MaxRows && items()[count].name) {
@@ -111,7 +114,11 @@ public:
         }
         switch (item.kind) {
         case Kind::Param:
-            printParam(item, str);
+            if (isFxNote(item)) {
+                printFxNote(item, str);
+            } else {
+                printParam(item, str);
+            }
             break;
         case Kind::Flag: {
             if (sequence().hasValueIn(GEN_P_FLAGS, _target)) {
@@ -166,6 +173,9 @@ public:
         auto &seq = sequence();
         switch (item.kind) {
         case Kind::Param: {
+            if (isFxNote(item)) {
+                return; // the notes come from MIDI in
+            }
             auto target = GenTrack::routingTarget(item.param);
             if (_target.own() && target != Routing::Target::None && _track->isRouted(target)) {
                 return; // the route sets the value
@@ -259,6 +269,21 @@ private:
         } else {
             str("%d", index + 1);
         }
+    }
+
+    bool isFxNote(const Item &item) const {
+        return _fx && (item.param == GEN_P_NUM_PITCHES || item.param >= GEN_P_PITCH0);
+    }
+
+    void printFxNote(const Item &item, StringBuilder &str) const {
+        if (item.param == GEN_P_NUM_PITCHES) {
+            str("MIDI %d", _fx->count);
+            return;
+        }
+        gen_track_t gen = sequence().gen();
+        gen.num_pitches = _fx->count;
+        int index = item.param - GEN_P_PITCH0;
+        GenSequence::printValueOf(gen, item.param, index < _fx->count ? _fx->notes[index] : 0, str);
     }
 
     void printParam(const Item &item, StringBuilder &str) const {
@@ -373,4 +398,5 @@ private:
     int8_t _copySource = -1;
     uint8_t _lane = GEN_R_VELOCITY;
     GenSequence::EditResult _editResult = GenSequence::EditResult::Ok;
+    const gen_fx_t *_fx = nullptr;
 };

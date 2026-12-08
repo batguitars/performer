@@ -44,6 +44,86 @@ GenSequencePage::GenSequencePage(PageManager &manager, PageContext &context) :
 // TopPage enters the page again when the track or pattern changes
 void GenSequencePage::enter() {
     _listModel.setTrack(_project, _project.selectedTrack().genTrack());
+    _ccListModel.setTrack(_project.selectedTrack().genTrack());
+    syncListModel();
+}
+
+bool GenSequencePage::isCc() {
+    return _project.selectedTrack().genTrack().kind() == GenTrack::Kind::CC;
+}
+
+// the type can change on the Track page (or by a project load)
+void GenSequencePage::syncListModel() {
+    bool cc = isCc();
+    if (cc != _ccMode) {
+        _ccMode = cc;
+        if (cc) {
+            setListModel(_ccListModel);
+        } else {
+            setListModel(_listModel);
+        }
+    }
+}
+
+GenTrackEngine *GenSequencePage::genEngine() {
+    auto &trackEngine = _engine.selectedTrackEngine();
+    return trackEngine.trackMode() == Track::TrackMode::Gen ? &trackEngine.as<GenTrackEngine>() : nullptr;
+}
+
+static const char *ccFunctionNames[] = { "VALUE", "CC#", "PRESET", "RANDOM", "LANE" };
+
+void GenSequencePage::drawCc(Canvas &canvas) {
+    WindowPainter::clear(canvas);
+    WindowPainter::drawHeader(canvas, _model, _engine, "CC KNOBS");
+    WindowPainter::drawActiveFunction(canvas, GenCcListModel::sectionName(_ccListModel.section()));
+    WindowPainter::drawFooter(canvas, ccFunctionNames, pageKeyState(), _ccListModel.section());
+    ListPage::draw(canvas);
+}
+
+// step keys 1-14: preset knobs (green), the knob selected (red); key 16
+void GenSequencePage::updateCcLeds(Leds &leds) {
+    const auto &track = _project.selectedTrack().genTrack();
+    int selected = _ccListModel.knob(selectedRow());
+    for (int i = 0; i < StepCount; ++i) {
+        bool knob = i < GenTrack::KnobCount;
+        leds.set(MatrixMap::fromStep(i), knob && i == selected, knob && track.knobPreset(i));
+    }
+}
+
+void GenSequencePage::ccKeyPress(KeyPressEvent &event) {
+    const auto &key = event.key();
+    if (key.isFunction() && !key.shiftModifier()) {
+        if (key.function() != _ccListModel.section()) {
+            _ccListModel.setSection(key.function());
+            setListModel(_ccListModel);
+        }
+        event.consume();
+        return;
+    }
+    if (key.isStep() && !key.shiftModifier()) {
+        int index = key.step();
+        auto &track = _project.selectedTrack().genTrack();
+        if (index < GenTrack::KnobCount) {
+            track.setKnobPreset(index, !track.knobPreset(index));
+        } else if (index == StepCount - 1) {
+            if (auto engine = genEngine()) {
+                engine->sendPresets();
+            }
+            showMessage("PRESETS SENT");
+        }
+        event.consume();
+        return;
+    }
+    if (!event.consumed()) {
+        ListPage::keyPress(event);
+        // Left/Right edit values as well
+        int knob = _ccListModel.takeTouchedKnob();
+        if (knob >= 0) {
+            if (auto engine = genEngine()) {
+                engine->touchKnob(knob);
+            }
+        }
+    }
 }
 
 void GenSequencePage::exit() {
@@ -54,6 +134,17 @@ GenSequence &GenSequencePage::sequence() {
 }
 
 void GenSequencePage::draw(Canvas &canvas) {
+    syncListModel();
+    if (_ccMode) {
+        drawCc(canvas);
+        return;
+    }
+
+    // FX: the held notes replace the note menu
+    auto engine = genEngine();
+    bool fx = _project.selectedTrack().genTrack().kind() == GenTrack::Kind::FX;
+    _listModel.setFxNotes(fx && engine ? &engine->fxNotes() : nullptr);
+
     WindowPainter::clear(canvas);
     WindowPainter::drawHeader(canvas, _model, _engine, "SEQUENCE");
 
@@ -85,6 +176,10 @@ int GenSequencePage::stepPageCount() {
 
 void GenSequencePage::updateLeds(Leds &leds) {
     ListPage::updateLeds(leds);
+    if (_ccMode) {
+        updateCcLeds(leds);
+        return;
+    }
 
     const auto &gen = sequence().gen();
     _stepPage = std::min(_stepPage, stepPageCount() - 1);
@@ -186,6 +281,12 @@ void GenSequencePage::keyPress(KeyPressEvent &event) {
         return;
     }
 
+    syncListModel();
+    if (_ccMode) {
+        ccKeyPress(event);
+        return;
+    }
+
     if (key.isFunction()) {
         int section = key.function();
         if (key.shiftModifier()) {
@@ -223,7 +324,18 @@ void GenSequencePage::keyPress(KeyPressEvent &event) {
 }
 
 void GenSequencePage::encoder(EncoderEvent &event) {
+    syncListModel();
     ListPage::encoder(event);
+    if (_ccMode) {
+        // a knob value changed: the engine sends it now
+        int knob = _ccListModel.takeTouchedKnob();
+        if (knob >= 0) {
+            if (auto engine = genEngine()) {
+                engine->touchKnob(knob);
+            }
+        }
+        return;
+    }
     showEditResult();
 }
 

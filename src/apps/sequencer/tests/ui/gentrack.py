@@ -1,6 +1,6 @@
 from testframework.controller import buttonMap
 import testframework as tf
-from testsim import sequencer
+from testsim import sequencer, core
 
 TrackMode = sequencer.Track.TrackMode
 GenSequence = sequencer.GenSequence
@@ -143,6 +143,7 @@ class GenTrackTest(tf.UiTest):
         c = self.controller
         c.selectPage("track").wait(100)
         # voices +2, signals -> Pitch+Vel, MIDI out -> MIDI channel 2
+        c.right().wait()  # row 1 is Type
         c.encoder().right().right().encoder().wait()
         c.right().encoder().right().encoder().wait()
         c.right().encoder().right().right().encoder().wait()
@@ -474,4 +475,124 @@ class GenTrackTest(tf.UiTest):
         c.right().encoder().right().right().right().encoder().wait()  # Amount +3
         self.assertEqual(gen.randomAmount(0), 3)
         self.assertEqual(self.stepLed(0), (True, True))
+
+    # ---- P4: CC and FX tracks ----
+
+    def ccTrack(self):
+        track = self.genTrack()
+        gen = track.genTrack
+        gen.kind = sequencer.GenTrack.Kind.CC
+        gen.setMidiOutput(True, 0)
+        return gen
+
+    def ccMessages(self):
+        return [(m[2], m[3]) for m in self.env.takeMidiOutput() if (m[1] & 0xf0) == 0xb0]
+
+    def test_cc_presets_and_lane(self):
+        gen = self.ccTrack()
+        gen.setKnobValue(0, 64)
+        gen.setKnobPreset(0, True)
+        gen.setKnobValue(1, 64)
+        gen.setKnobAmount(1, 100)
+        c = self.controller
+        self.env.takeMidiOutput()
+        c.press("play")
+        c.wait(4000)
+        c.press("play")
+        c.wait(50)
+        msgs = self.env.takeMidiOutput()
+        cc = [(m[2], m[3]) for m in msgs if (m[1] & 0xf0) == 0xb0]
+        self.assertEqual([v for n, v in cc if n == 70], [64], "preset once on start")
+        self.assertGreater(len(set(v for n, v in cc if n == 71)), 1, "the lane moves knob 2")
+        self.assertEqual([m for m in msgs if (m[1] & 0xf0) == 0x90], [], "no notes")
+        self.assertEqual([n for n, _ in cc if n not in (70, 71)], [], "other knobs: nothing")
+
+    def test_cc_cv_outputs(self):
+        gen = self.ccTrack()
+        gen.setKnobValue(2, 127)
+        self.controller.wait(100)
+        engine = self.env.sequencer.engine
+        self.assertAlmostEqual(engine.cvOutput(0, 2), 5.0, places=2)
+        self.assertAlmostEqual(engine.cvOutput(0, 0), 64 * 5 / 127, places=2)  # default 64
+        self.assertFalse(engine.gateOutput(0, 0))
+        self.assertEqual(gen.cvOutputName(2), "Knob3")
+
+    def test_cc_page_edit_sends(self):
+        gen = self.ccTrack()
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        self.env.takeMidiOutput()
+        c.encoder().right().right().right().encoder().wait(100)  # knob 1 +3
+        self.assertEqual(gen.knobValue(0), 67)  # default 64
+        self.assertEqual(self.ccMessages(), [(70, 65), (70, 66), (70, 67)], "sent at once, while stopped")
+
+    def test_cc_preset_keys(self):
+        gen = self.ccTrack()
+        gen.setKnobValue(4, 33)
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        c.press("step5").wait(100)
+        self.assertTrue(gen.knobPreset(4))
+        self.assertTrue(self.stepLed(4)[1])
+        self.env.takeMidiOutput()
+        c.press("step16").wait(100)
+        self.assertEqual(self.ccMessages(), [(74, 33)])
+
+    def fxTrack(self, hold=False):
+        gen = self.genTrack().genTrack
+        gen.kind = sequencer.GenTrack.Kind.FX
+        gen.fxHold = hold
+        gen.voices = 3
+        gen.setMidiOutput(True, 0)
+        gen.sequences[0].setParam(P_PULSES, 4)
+        return gen
+
+    def midiIn(self, note, on):
+        msg = core.MidiMessage.makeNoteOn(0, note, 100) if on else core.MidiMessage.makeNoteOff(0, note)
+        self.env.simulator.sendMidi(0, msg)
+        self.controller.wait(10)
+
+    def test_fx_plays_held_notes(self):
+        self.fxTrack()
+        self.midiIn(64, True)
+        self.midiIn(60, True)
+        self.assertEqual(sorted(self.env.sequencer.engine.genFxNotes(0)), [60, 64])
+        notes = self.noteOns(1900)
+        self.assertEqual(sorted(set(n for n, _ in notes)), [60, 64])
+        self.assertEqual(len(notes), 8, "4 pulses x 2 notes")
+
+    def test_fx_silent_without_notes(self):
+        self.fxTrack()
+        self.assertEqual(self.noteOns(1900), [])
+
+    def test_fx_release_and_hold(self):
+        self.fxTrack(hold=False)
+        self.midiIn(62, True)
+        self.midiIn(62, False)
+        self.controller.wait(50)
+        self.assertEqual(self.env.sequencer.engine.genFxNotes(0), [], "released without hold")
+        self.env.sequencer.model.project.tracks[0].genTrack.fxHold = True
+        self.midiIn(62, True)
+        self.midiIn(62, False)
+        self.controller.wait(50)
+        self.assertEqual(self.env.sequencer.engine.genFxNotes(0), [62], "held")
+
+    def test_track_page_type_and_save(self):
+        track = self.genTrack()
+        gen = track.genTrack
+        c = self.controller
+        c.selectPage("track").wait(100)
+        c.encoder().right().encoder().wait()  # Type: CC
+        self.assertEqual(gen.kind, sequencer.GenTrack.Kind.CC)
+        gen.setKnobCc(3, 12)
+        gen.setKnobAmount(3, -50)
+        gen.fxHold = True
+        data = track.writeBytes()
+        gen.clear()
+        self.assertTrue(track.readBytes(data))
+        gen = track.genTrack
+        self.assertEqual(gen.kind, sequencer.GenTrack.Kind.CC)
+        self.assertEqual(gen.knobCc(3), 12)
+        self.assertEqual(gen.knobAmount(3), -50)
+        self.assertTrue(gen.fxHold)
 

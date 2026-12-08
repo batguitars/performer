@@ -59,12 +59,16 @@ void GenTrack::applyRouting(gen_track_t &gen) const {
 }
 
 void GenTrack::clear() {
+    _kind = Kind::Note;
     setVoices(1);
     setVoiceConfig(VoiceConfig::Pitch);
     _midiOutputEnabled = false;
     _midiOutput.clear();
     _routed.fill(0);
     gen_random_init(&_random);
+    gen_cc_init(&_cc);
+    _fxSource.clear();
+    _fxHold = false;
 
     for (auto &sequence : _sequences) {
         sequence.clear();
@@ -72,10 +76,18 @@ void GenTrack::clear() {
 }
 
 void GenTrack::gateOutputName(int index, StringBuilder &str) const {
+    if (_kind == Kind::CC) {
+        str("-");
+        return;
+    }
     str("Gate%d", (index % _voices) + 1);
 }
 
 void GenTrack::cvOutputName(int index, StringBuilder &str) const {
+    if (_kind == Kind::CC) {
+        str("Knob%d", (index % KnobCount) + 1);
+        return;
+    }
     int signalCount = voiceSignalCount();
     index %= _voices * signalCount;
     int voiceIndex = index % _voices;
@@ -94,7 +106,28 @@ void GenTrack::write(VersionedSerializedWriter &writer) const {
     _midiOutput.write(writer);
     writer.write(uint16_t(sizeof(_random)));
     writer.write(&_random, sizeof(_random));
+    writer.write(_kind);
+    writer.write(uint16_t(sizeof(_cc)));
+    writer.write(&_cc, sizeof(_cc));
+    _fxSource.write(writer);
+    writer.write(_fxHold);
     writeArray(writer, _sequences);
+}
+
+// a libgen block with a 16-bit length: read if the length matches, else
+// skipped (other layout)
+static bool readBlock(VersionedSerializedReader &reader, void *data, size_t len) {
+    uint16_t size = 0;
+    reader.read(size);
+    if (size == len) {
+        reader.read(data, len, 0);
+        return true;
+    }
+    uint8_t skip;
+    for (int i = 0; i < size; ++i) {
+        reader.read(skip);
+    }
+    return false;
 }
 
 void GenTrack::read(VersionedSerializedReader &reader) {
@@ -108,22 +141,27 @@ void GenTrack::read(VersionedSerializedReader &reader) {
     setVoiceConfig(_voiceConfig);
     gen_random_init(&_random);
     if (reader.dataVersion() >= ProjectVersion::Version34) {
-        uint16_t size = 0;
-        reader.read(size);
-        if (size == sizeof(_random)) {
-            reader.read(&_random, size, 0);
-            if (_random.version == GEN_RANDOM_VERSION) {
-                gen_random_sanitize(&_random);
-            } else {
-                gen_random_init(&_random);
-            }
+        if (readBlock(reader, &_random, sizeof(_random)) && _random.version == GEN_RANDOM_VERSION) {
+            gen_random_sanitize(&_random);
         } else {
-            // other layout: skip it
-            uint8_t skip;
-            for (int i = 0; i < size; ++i) {
-                reader.read(skip);
-            }
+            gen_random_init(&_random);
         }
+    }
+    _kind = Kind::Note;
+    gen_cc_init(&_cc);
+    _fxSource.clear();
+    _fxHold = false;
+    if (reader.dataVersion() >= ProjectVersion::Version35) {
+        reader.read(_kind);
+        setKind(_kind);
+        readBlock(reader, &_cc, sizeof(_cc));
+        if (_cc.version == GEN_CC_VERSION) {
+            gen_cc_sanitize(&_cc);
+        } else {
+            gen_cc_init(&_cc);
+        }
+        _fxSource.read(reader);
+        reader.read(_fxHold);
     }
     readArray(reader, _sequences);
 }

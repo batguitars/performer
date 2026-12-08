@@ -222,3 +222,40 @@ Polyphony, track settings, sectioned sequence page and routing targets.
 - Random lanes are per track (SEQ: per pattern).
 - A failing UI test makes the next test crash ("only one volume"): the
   traceback keeps the simulator alive. Run single tests to see all failures.
+
+## 2026-12-08: Gen tracks, phase P4 (CC and FX tracks)
+
+### Done
+
+- `GenTrack`: type Note/CC/FX, CC knobs (`gen_cc_t`, 328 B, per track:
+  per pattern would exceed the NoteTrack size again), FX MIDI source and
+  hold (Version35). Track page rows Type, MIDI In (FX), Hold (FX).
+- Engine: CC tracks call `gen_cc_tick()` (presets on start, lane changes)
+  and send CCs on MIDI Out; knob edits from the UI are sent from
+  `update()` (also stopped, `gen_cc_touch()`); step key 16 sends presets.
+  Knob values are CV outputs 1-14 (0-5 V). FX tracks take notes from
+  `receiveMidi()` (MIDI source, `gen_fx_note()` with hold) and play them as
+  the note menu (`gen_fx_menu()`), silent without notes. A type change ends
+  the notes and restarts the generator (`syncKind()`, also when stopped).
+- Sequence page: CC tracks get `GenCcListModel` (F1-F5 VALUE, CC#, PRESET,
+  RANDOM, LANE), step keys 1-14 presets, 16 send; FX tracks show the held
+  notes in the PITCH section.
+- Fix (upstream bug): `TrackPage::_listModel` was uninitialised. A new
+  simulator at the same address could keep the stale pointer, skip
+  `setListModel()` and draw a list without track (segfault when the Track
+  page of a Gen track opened in two tests in a row). Found with scratch
+  tests; the ASan debug build did not show it (optimisation dependent).
+- CHANGELOG.md: "Unreleased" section for the branch.
+- Tests: 8 new (CC presets/lane, CC CV outputs, CC page edit sends, preset
+  keys, FX plays held notes, FX silent, FX release/hold, Track page type +
+  save/load). UI tests 39/39 (two runs), unit tests 8/8.
+- STM32: text 386,944 (+10.4 KB), data+bss 107,544 (+180), CCM 47,824
+  (+732: track engines); GCC 14 bin 398,960.
+- Manual `doc/GenTracks.md`: types, Track page rows, CC tracks, FX tracks.
+- `build/sim/asan`: Debug + AddressSanitizer build of the simulator (run
+  tests with `PYTHONPATH=build/sim/asan/src/apps/sequencer/python` and
+  `LD_PRELOAD=$(gcc -print-file-name=libasan.so) ASAN_OPTIONS=detect_leaks=0`).
+
+### Open
+
+- P5: hardware test (UPDATE.DAT), CPU load with 8 Gen tracks, MIDI timing.

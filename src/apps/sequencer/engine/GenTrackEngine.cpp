@@ -3,6 +3,8 @@
 #include "Engine.h"
 #include "Groove.h"
 
+#include "MidiUtils.h"
+
 #include "core/Debug.h"
 #include "core/midi/MidiMessage.h"
 
@@ -15,6 +17,8 @@ static constexpr int MaxEvents = 32;
 static gen_event_t events[MaxEvents];
 static gen_track_t playTrack;
 static gen_work_t work;
+static gen_track_t fxTrack;
+static gen_cc_event_t ccEvents[GEN_CC_KNOBS];
 
 static float noteToCv(int note) {
     return (note - 60) * (1.f / 12.f);
@@ -37,8 +41,12 @@ void GenTrackEngine::reset() {
     _nextId = 0;
     _activity = false;
     _queue.clear();
+    _kind = _genTrack.kind();
+    gen_cc_state_reset(&_ccState);
+    _ccTick = 0;
 
     changePattern();
+    updateCcOutputs();
 }
 
 void GenTrackEngine::restart() {
@@ -54,6 +62,32 @@ void GenTrackEngine::sendMidiNote(const Voice &voice, bool on) {
     int channel = target.channel();
     auto message = on ? MidiMessage::makeNoteOn(channel, voice.note, voice.velocity) : MidiMessage::makeNoteOff(channel, voice.note);
     _engine.sendMidi(MidiPort(target.port()), 0, message);
+}
+
+void GenTrackEngine::sendCc(int cc, int value) {
+    if (!_genTrack.midiOutputEnabled() || mute()) {
+        return;
+    }
+    const auto &target = _genTrack.midiOutput();
+    _engine.sendMidi(MidiPort(target.port()), 0, MidiMessage::makeControlChange(target.channel(), cc, value));
+}
+
+// the type changed: notes off, the new type starts from the beginning
+void GenTrackEngine::syncKind() {
+    if (_genTrack.kind() != _kind) {
+        releaseAll();
+        _queue.clear();
+        _activity = false;
+        _kind = _genTrack.kind();
+        gen_state_reset(&_state);
+        gen_cc_state_reset(&_ccState);
+    }
+}
+
+void GenTrackEngine::updateCcOutputs() {
+    for (int k = 0; k < GEN_CC_KNOBS; ++k) {
+        _ccOut[k] = gen_cc_output(&_genTrack.cc(), &_ccState, k, _ccTick);
+    }
 }
 
 void GenTrackEngine::noteOff(int voiceIndex) {
@@ -116,6 +150,65 @@ void GenTrackEngine::noteOn(uint32_t tick, const Event &event) {
     }
 }
 
+void GenTrackEngine::tickNotes(uint32_t tick, uint32_t genTick) {
+    // the model keeps edits as entered (e.g. an unsorted pitch menu);
+    // routed parameters replace the pattern's values
+    playTrack = _sequence->gen();
+    _genTrack.applyRouting(playTrack);
+    gen_track_sanitize(&playTrack);
+
+    // FX: the held notes are the note menu; none: play nothing (the
+    // generator keeps running)
+    bool silent = false;
+    if (_kind == GenTrack::Kind::FX) {
+        if (gen_fx_menu(&playTrack, _fx.notes, _fx.count, &fxTrack) > 0) {
+            playTrack = fxTrack;
+        } else {
+            silent = true;
+        }
+    }
+    // cycles and locks of the pattern, random lanes of the track
+    // (evolution changes the lane values)
+    int count = gen_tick_work(&playTrack, &_sequence->cycles(), &_genTrack.random(), &_sequence->locks(),
+                              &_state, genTick, events, MaxEvents, &work);
+    if (silent) {
+        count = 0;
+    }
+
+    // queue the notes ordered by time, then pitch (lowest first)
+    int order[MaxEvents];
+    for (int i = 0; i < count; ++i) {
+        int k = i;
+        while (k > 0 && (events[order[k - 1]].offset > events[i].offset ||
+                         (events[order[k - 1]].offset == events[i].offset && events[order[k - 1]].note > events[i].note))) {
+            order[k] = order[k - 1];
+            --k;
+        }
+        order[k] = i;
+    }
+    for (int k = 0; k < count; ++k) {
+        const auto &e = events[order[k]];
+        if (_queue.size() >= QueueSize - 2) {
+            break; // keep room for the note offs
+        }
+        uint32_t on = Groove::applySwing(tick + e.offset * TicksPerGenTick, swing());
+        uint32_t length = std::max<uint32_t>(1, uint32_t(e.length) * TicksPerGenTick);
+        Event event = { on, uint16_t(std::min<uint32_t>(length, 0xffff)), 0, e.note, e.velocity, -1, true };
+        _queue.push(event);
+    }
+}
+
+void GenTrackEngine::tickCc(uint32_t genTick) {
+    _ccTick = genTick;
+    int count = gen_cc_tick(&_genTrack.cc(), &_ccState, genTick, ccEvents, GEN_CC_KNOBS);
+    for (int i = 0; i < count; ++i) {
+        sendCc(ccEvents[i].cc, ccEvents[i].value);
+    }
+    if (genTick % GEN_CC_RES == 0) {
+        updateCcOutputs();
+    }
+}
+
 TrackEngine::TickResult GenTrackEngine::tick(uint32_t tick) {
     ASSERT(_sequence != nullptr, "invalid sequence");
 
@@ -126,39 +219,14 @@ TrackEngine::TickResult GenTrackEngine::tick(uint32_t tick) {
         _startTick = tick;
     }
 
+    syncKind();
+
     if (_started && (tick - _startTick) % TicksPerGenTick == 0) {
         uint32_t genTick = (tick - _startTick) / TicksPerGenTick;
-
-        // the model keeps edits as entered (e.g. an unsorted pitch menu);
-        // routed parameters replace the pattern's values
-        playTrack = _sequence->gen();
-        _genTrack.applyRouting(playTrack);
-        gen_track_sanitize(&playTrack);
-        // cycles and locks of the pattern, random lanes of the track
-        // (evolution changes the lane values)
-        int count = gen_tick_work(&playTrack, &_sequence->cycles(), &_genTrack.random(), &_sequence->locks(),
-                                  &_state, genTick, events, MaxEvents, &work);
-
-        // queue the notes ordered by time, then pitch (lowest first)
-        int order[MaxEvents];
-        for (int i = 0; i < count; ++i) {
-            int k = i;
-            while (k > 0 && (events[order[k - 1]].offset > events[i].offset ||
-                             (events[order[k - 1]].offset == events[i].offset && events[order[k - 1]].note > events[i].note))) {
-                order[k] = order[k - 1];
-                --k;
-            }
-            order[k] = i;
-        }
-        for (int k = 0; k < count; ++k) {
-            const auto &e = events[order[k]];
-            if (_queue.size() >= QueueSize - 2) {
-                break; // keep room for the note offs
-            }
-            uint32_t on = Groove::applySwing(tick + e.offset * TicksPerGenTick, swing());
-            uint32_t length = std::max<uint32_t>(1, uint32_t(e.length) * TicksPerGenTick);
-            Event event = { on, uint16_t(std::min<uint32_t>(length, 0xffff)), 0, e.note, e.velocity, -1, true };
-            _queue.push(event);
+        if (_kind == GenTrack::Kind::CC) {
+            tickCc(genTick);
+        } else {
+            tickNotes(tick, genTick);
         }
     }
 
@@ -182,7 +250,42 @@ TrackEngine::TickResult GenTrackEngine::tick(uint32_t tick) {
     return result;
 }
 
+bool GenTrackEngine::receiveMidi(MidiPort port, const MidiMessage &message) {
+    if (_genTrack.kind() != GenTrack::Kind::FX || !(message.isNoteOn() || message.isNoteOff())) {
+        return false;
+    }
+    if (!MidiUtils::matchSource(port, message, _genTrack.fxSource())) {
+        return false;
+    }
+    bool on = message.isNoteOn() && message.velocity() > 0;
+    gen_fx_note(&_fx, message.note(), on, _genTrack.fxHold());
+    return true;
+}
+
 void GenTrackEngine::update(float dt) {
+    syncKind();
+
+    // CC: knobs edited in the UI and the preset request are sent from here
+    // (engine task), also when stopped
+    if (_genTrack.kind() == GenTrack::Kind::CC) {
+        const auto &cc = _genTrack.cc();
+        bool presets = _sendPresets;
+        _sendPresets = 0;
+        for (int k = 0; k < GEN_CC_KNOBS; ++k) {
+            bool touched = _touchKnob[k];
+            _touchKnob[k] = 0;
+            if (touched || (presets && (cc.knob[k].flags & GEN_CC_PRESET))) {
+                sendCc(cc.knob[k].cc, gen_cc_touch(&cc, &_ccState, k, _ccTick));
+            }
+        }
+        updateCcOutputs();
+    }
+
+    // FX: without hold the chord ends with the last key
+    if (!_genTrack.fxHold() && _fx.down == 0 && _fx.count > 0) {
+        gen_fx_reset(&_fx);
+    }
+
     // stopped: release the notes (no more note offs come)
     if (!_engine.state().running()) {
         bool active = false;
@@ -202,11 +305,17 @@ void GenTrackEngine::changePattern() {
 }
 
 bool GenTrackEngine::gateOutput(int index) const {
+    if (_kind == GenTrack::Kind::CC) {
+        return false;
+    }
     const auto &voice = _voices[index % _genTrack.voices()];
     return !mute() && voice.gate;
 }
 
 float GenTrackEngine::cvOutput(int index) const {
+    if (_kind == GenTrack::Kind::CC) {
+        return _ccOut[index % GEN_CC_KNOBS] * (5.f / 127.f);
+    }
     int voices = _genTrack.voices();
     index %= voices * _genTrack.voiceSignalCount();
     const auto &voice = _voices[index % voices];

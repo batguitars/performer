@@ -6,7 +6,8 @@
 
 #include "model/GenTrack.h"
 
-// Track page of a Gen track: voices, CV signals per voice, MIDI output.
+// Track page of a Gen track: type, voices, CV signals per voice, MIDI
+// output, MIDI input and hold (FX).
 class GenTrackListModel : public RoutableListModel {
 public:
     void setTrack(GenTrack &track) {
@@ -26,6 +27,9 @@ public:
             str(itemName(Item(row)));
         } else if (column == 1) {
             switch (Item(row)) {
+            case Kind:          _track->printKind(str); break;
+            case MidiInput:     _track->fxSource().print(str); break;
+            case Hold:          _track->printFxHold(str); break;
             case Voices:        _track->printVoices(str); break;
             case VoiceConfig:   _track->printVoiceConfig(str); break;
             case MidiOutput:    _track->printMidiOutput(str); break;
@@ -39,6 +43,9 @@ public:
             return;
         }
         switch (Item(row)) {
+        case Kind:          _track->editKind(value, shift); break;
+        case MidiInput:     _track->fxSource().edit(value, shift); break;
+        case Hold:          _track->editFxHold(value, shift); break;
         case Voices:        _track->editVoices(value, shift); break;
         case VoiceConfig:   _track->editVoiceConfig(value, shift); break;
         case MidiOutput:    _track->editMidiOutput(value, shift); break;
@@ -52,14 +59,20 @@ public:
 
 private:
     enum Item {
+        Kind,
         Voices,
         VoiceConfig,
         MidiOutput,
+        MidiInput,
+        Hold,
         Last
     };
 
     static const char *itemName(Item item) {
         switch (item) {
+        case Kind:          return "Type";
+        case MidiInput:     return "MIDI In (FX)";
+        case Hold:          return "Hold (FX)";
         case Voices:        return "Voices";
         case VoiceConfig:   return "Signals";
         case MidiOutput:    return "MIDI Out";

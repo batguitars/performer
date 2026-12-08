@@ -394,6 +394,17 @@ void register_project(py::module &m) {
         .def_property("voices", &GenTrack::voices, &GenTrack::setVoices)
         .def_property("voiceConfig", &GenTrack::voiceConfig, &GenTrack::setVoiceConfig)
         .def_property_readonly("midiOutputEnabled", &GenTrack::midiOutputEnabled)
+        .def_property("kind", &GenTrack::kind, &GenTrack::setKind)
+        .def_property_readonly("fxSource", [] (GenTrack &t) { return &t.fxSource(); })
+        .def_property("fxHold", &GenTrack::fxHold, &GenTrack::setFxHold)
+        .def("knobValue", &GenTrack::knobValue, "knob"_a)
+        .def("setKnobValue", &GenTrack::setKnobValue, "knob"_a, "value"_a)
+        .def("knobCc", &GenTrack::knobCc, "knob"_a)
+        .def("setKnobCc", &GenTrack::setKnobCc, "knob"_a, "cc"_a)
+        .def("knobPreset", &GenTrack::knobPreset, "knob"_a)
+        .def("setKnobPreset", &GenTrack::setKnobPreset, "knob"_a, "preset"_a)
+        .def("knobAmount", &GenTrack::knobAmount, "knob"_a)
+        .def("setKnobAmount", &GenTrack::setKnobAmount, "knob"_a, "amount"_a)
         .def("randomAmount", &GenTrack::randomAmount, "target"_a)
         .def("setRandomAmount", &GenTrack::setRandomAmount, "target"_a, "amount"_a)
         .def_property("randomEvolution", &GenTrack::randomEvolution, &GenTrack::setRandomEvolution)
@@ -415,6 +426,13 @@ void register_project(py::module &m) {
             return result;
         })
         .def("clear", &GenTrack::clear)
+    ;
+
+    py::enum_<GenTrack::Kind>(genTrack, "Kind")
+        .value("Note", GenTrack::Kind::Note)
+        .value("CC", GenTrack::Kind::CC)
+        .value("FX", GenTrack::Kind::FX)
+        .export_values()
     ;
 
     py::enum_<GenTrack::VoiceConfig>(genTrack, "VoiceConfig")

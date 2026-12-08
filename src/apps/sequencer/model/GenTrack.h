@@ -27,6 +27,26 @@ public:
     typedef std::array<GenSequence, CONFIG_PATTERN_COUNT + CONFIG_SNAPSHOT_COUNT> GenSequenceArray;
 
     static constexpr int MaxVoices = 8;
+    static constexpr int KnobCount = GEN_CC_KNOBS;
+
+    // what the track plays: notes, CCs (14 knobs, also on the CV outputs),
+    // or notes from MIDI in (FX: the held notes replace the note menu)
+    enum class Kind : uint8_t {
+        Note,
+        CC,
+        FX,
+        Last,
+    };
+
+    static const char *kindName(Kind kind) {
+        switch (kind) {
+        case Kind::Note:    return "Note";
+        case Kind::CC:      return "CC";
+        case Kind::FX:      return "FX";
+        case Kind::Last:    break;
+        }
+        return nullptr;
+    }
 
     enum class VoiceConfig : uint8_t {
         Pitch,
@@ -58,6 +78,13 @@ public:
     //----------------------------------------
     // Properties
     //----------------------------------------
+
+    // kind
+
+    Kind kind() const { return _kind; }
+    void setKind(Kind kind) { _kind = ModelUtils::clampedEnum(kind); }
+    void editKind(int value, bool shift) { setKind(ModelUtils::adjustedEnum(kind(), value)); }
+    void printKind(StringBuilder &str) const { str(kindName(kind())); }
 
     // voices
 
@@ -119,6 +146,41 @@ public:
             str("Off");
         }
     }
+
+    // FX: MIDI input of the notes, hold (the chord stays after the keys are
+    // released, until a new key is pressed with all keys up)
+
+    const MidiSourceConfig &fxSource() const { return _fxSource; }
+          MidiSourceConfig &fxSource()       { return _fxSource; }
+    bool fxHold() const { return _fxHold; }
+    void setFxHold(bool hold) { _fxHold = hold; }
+    void editFxHold(int value, bool shift) { setFxHold(value > 0); }
+    void printFxHold(StringBuilder &str) const { str(_fxHold ? "On" : "Off"); }
+
+    // CC knobs (track wide: all patterns; playback changes the lane values)
+
+    const gen_cc_t &cc() const { return _cc; }
+          gen_cc_t &cc()       { return _cc; }
+
+    int knobValue(int knob) const { return _cc.knob[knob].value; }
+    void setKnobValue(int knob, int value) { _cc.knob[knob].value = clamp(value, 0, 127); }
+    int knobCc(int knob) const { return _cc.knob[knob].cc; }
+    void setKnobCc(int knob, int cc) { _cc.knob[knob].cc = clamp(cc, 0, 127); }
+    bool knobPreset(int knob) const { return _cc.knob[knob].flags & GEN_CC_PRESET; }
+    void setKnobPreset(int knob, bool preset) {
+        _cc.knob[knob].flags = preset ? (_cc.knob[knob].flags | GEN_CC_PRESET) : (_cc.knob[knob].flags & ~GEN_CC_PRESET);
+    }
+    int knobAmount(int knob) const { return int8_t(_cc.knob[knob].lane.amount); }
+    void setKnobAmount(int knob, int amount) { _cc.knob[knob].lane.amount = uint8_t(int8_t(clamp(amount, -100, 100))); }
+    int knobPhase(int knob) const { return _cc.knob[knob].lane.phase; }
+    void setKnobPhase(int knob, int phase) { _cc.knob[knob].lane.phase = clamp(phase, 0, GEN_LANE_STEPS - 1); }
+    int knobSlew(int knob) const { return _cc.knob[knob].lane.slew; }
+    void setKnobSlew(int knob, int slew) { _cc.knob[knob].lane.slew = clamp(slew, 0, 100); }
+    int ccEvolution() const { return _cc.evolution; }
+    void setCcEvolution(int evolution) { _cc.evolution = clamp(evolution, 0, 100); }
+    int ccRate() const { return _cc.rate; }
+    void setCcRate(int rate) { _cc.rate = clamp(rate, 0, GEN_DIV_FREE - 1); }
+    void newCcValues(uint16_t seed) { gen_cc_reseed(&_cc, seed); }
 
     // random lanes (track wide: all patterns; playback changes the values)
 
@@ -183,12 +245,16 @@ private:
     }
 
     int8_t _trackIndex = -1;
+    Kind _kind;
     uint8_t _voices;
     VoiceConfig _voiceConfig;
     bool _midiOutputEnabled;
     MidiTargetConfig _midiOutput;
     std::array<int16_t, RoutedParamCount> _routed;
     gen_random_t _random;
+    gen_cc_t _cc;
+    MidiSourceConfig _fxSource;
+    bool _fxHold;
 
     GenSequenceArray _sequences;
 

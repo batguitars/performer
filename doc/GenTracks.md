@@ -1,7 +1,7 @@
 # Gen tracks
 
-Status: draft (2026-12-08), branch `feature/gen-track`, phase P3 (cycles,
-step locks, retrigger, random lanes).
+Status: draft (2026-12-08), branch `feature/gen-track`, phase P4 (track
+types Note, CC and FX).
 Simulator only, not yet tested on hardware. The open items are listed at
 the end.
 
@@ -12,10 +12,18 @@ follow every change. The generator is libgen (`src/libs/libgen`, MIT
 licence), which the MIDIbox SEQ V4+ fork uses as well. Both instruments
 play the same parameters the same way.
 
+A Gen track has one of three types:
+
+- **Note:** plays the note menu (default).
+- **CC:** sends 14 controller knobs as MIDI CCs and on the CV outputs (see
+  [CC tracks](#cc-tracks)).
+- **FX:** plays the notes held on a MIDI input instead of the note menu
+  (see [FX tracks](#fx-tracks)).
+
 Each pattern of a Gen track has its own generator parameters, cycles and
-step locks. The track settings (voices, outputs, MIDI) and the random lanes
-apply to all patterns. Everything is saved with the project (project
-version 34).
+step locks. The track settings (type, voices, outputs, MIDI, FX input),
+the random lanes and the CC knobs apply to all patterns. Everything is
+saved with the project (project version 35).
 
 ## Making a Gen track
 
@@ -28,11 +36,14 @@ The generator starts on the next bar, or at tick 0 after Start.
 
 ## Track page
 
-| Row      | Values                         | Meaning |
-|----------|--------------------------------|---------|
-| Voices   | 1-8                            | Number of voices: gate and CV outputs that play the notes |
-| Signals  | Pitch, Pitch+Vel               | CV signals per voice: pitch only, or pitch and velocity |
-| MIDI Out | Off, MIDI 1-16, USB 1-16       | Sends the notes polyphonically to a MIDI port and channel as well. Shift + encoder jumps 16 (to the other port) |
+| Row          | Values                         | Meaning |
+|--------------|--------------------------------|---------|
+| Type         | Note, CC, FX                   | What the track plays (see above). Changing it ends the notes playing; the new type starts from the beginning |
+| Voices       | 1-8                            | Number of voices: gate and CV outputs that play the notes (Note, FX) |
+| Signals      | Pitch, Pitch+Vel               | CV signals per voice: pitch only, or pitch and velocity (Note, FX) |
+| MIDI Out     | Off, MIDI 1-16, USB 1-16       | Sends the notes polyphonically (or the CCs) to a MIDI port and channel as well. Shift + encoder jumps 16 (to the other port) |
+| MIDI In (FX) | port, Omni or channel 1-16     | FX: where the notes come from |
+| Hold (FX)    | Off, On                        | FX: the chord stays after the keys are released, until a new key is pressed with all keys up |
 
 ### Voices
 
@@ -251,6 +262,51 @@ What the lanes do, by sign of the Amount:
 | Acc. | velocity ±64, all notes of a pulse equally | velocity ±64, each note on its own |
 | Tim. | later notes (up to 1/32), all notes of a pulse equally | later notes (up to 1/32), each note on its own |
 
+## CC tracks
+
+With Type = CC the track sends 14 knobs instead of notes. Each knob has a
+CC number (default 70-83), a value (default 64), a preset flag and a random
+lane. The track sends:
+
+- the **preset** knobs once when it starts,
+- a knob whose **random lane** moves it (only changed values),
+- a knob **at once when you edit its value**, also when stopped.
+
+CCs go to the MIDI Out port and channel; nothing is sent while the track is
+muted or MIDI Out is Off.
+
+**CV outputs:** knob 1-14 are also CV outputs 1-14 of the track (0-5 V for
+0-127, including the lane movement; `Knob1`..`Knob14` in the Layout page).
+They keep following the knobs while muted. Gate outputs stay low.
+
+The Sequence page shows the knobs (header `CC KNOBS`):
+
+| Section   | Rows | Meaning |
+|-----------|------|---------|
+| F1 VALUE  | Knob 1-14 | The value (0-127); `P` marks a preset knob |
+| F2 CC#    | Knob 1-14 | The CC number (0-127) |
+| F3 PRESET | Knob 1-14 | Off/On: sent when the track starts |
+| F4 RANDOM | Knob 1-14 | Random amount ±100 (0 = off; negative inverts the lane) |
+| F5 LANE   | Knob, Phase, Slew, Evolution, Rate | The lane of one knob: Phase 0-15, Slew 0-100 %; Evolution 0-100 % and Rate (1/1..1/48) for all knobs |
+
+Step keys 1-14 toggle the preset flag of a knob, step key 16 sends the
+presets now. LEDs: green = preset, red = the knob selected.
+
+Unlike the SEQ V4+ (per pattern), the knobs belong to the track: all
+patterns share them.
+
+## FX tracks
+
+With Type = FX the notes held on **MIDI In (FX)** replace the note menu:
+rhythm, style, voicing, phrase, repeats, groove, cycles, locks and random
+lanes work as usual on the played chord (sorted, up to 8 notes). Without
+notes the track plays nothing, but keeps its position. The PITCH section
+shows the held notes (`Notes` = `MIDI n`) instead of the note menu; they
+can't be edited there.
+
+The track takes the notes it receives, like a MIDI/CV track: they still
+reach the other tracks, but not MIDI monitoring and recording.
+
 ## Routing
 
 Rows with a routing target show a route marker when routed. A routed value
@@ -284,12 +340,14 @@ its own value for a routed parameter plays its own value.
   by hand at once (Init clears the whole sequence).
 - **Free divisions:** the length of Free (Division and repeat Time) can't
   be edited yet.
-- **Later phases:** Gen CC and Gen FX tracks (P4). The SEQ V4+ already
-  has them.
+- **CC tracks:** no step locks of knob values and no cycles for the knobs
+  (as on the SEQ V4+). FX tracks play nothing without notes (no
+  pass-through).
 - **Random lanes per track:** unlike the SEQ V4+, where each pattern has
   its own; a pattern change keeps the lanes.
 - **Pitch editing:** no keyboard entry of notes and no harmony control yet.
   Notes are set one by one in the Pitch section.
-- **Older firmware:** it does not know track mode Gen or project version 34,
-  so don't load such projects on it. Projects from the P1/P2 builds
-  (versions 32/33) load with 4 empty cycles, no locks and no random lanes.
+- **Older firmware:** it does not know track mode Gen or project version 35,
+  so don't load such projects on it. Projects from earlier builds of this
+  branch (versions 32-34) load with what they lack at its defaults: 4 empty
+  cycles, no locks, no random lanes, type Note, default knobs.
