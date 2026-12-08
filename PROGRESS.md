@@ -302,7 +302,7 @@ Polyphony, track settings, sectioned sequence page and routing targets.
   release .data 6,344 + .bss 101,200 (unchanged), .text 387,472;
   release-gcc14 builds.
 
-## 2026-12-08: Gen UI review fixes
+## 2026-12-08: Gen UI review fixes (commit eaf4515)
 
 ### Done
 
