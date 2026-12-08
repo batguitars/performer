@@ -283,7 +283,7 @@ Polyphony, track settings, sectioned sequence page and routing targets.
   target numbers, note queue (no lost note offs), voice stealing, mute,
   stop, UI edits while playing (libgen bounds and sanitizes what it plays).
 
-## 2026-12-08: libgen review fixes (libgen cfc2a23)
+## 2026-12-08: libgen review fixes (libgen cfc2a23, commit 993f47b)
 
 ### Done
 
