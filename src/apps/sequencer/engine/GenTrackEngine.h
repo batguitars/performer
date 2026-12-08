@@ -18,6 +18,7 @@ public:
         _genTrack(track.genTrack())
     {
         gen_fx_reset(&_fx);
+        _fxSource = _genTrack.fxSource();
         reset();
     }
 
@@ -112,6 +113,7 @@ private:
 
     GenTrack::Kind _kind = GenTrack::Kind::Note;
     gen_fx_t _fx;
+    MidiSourceConfig _fxSource;                 // MIDI input the keys came from
     gen_cc_state_t _ccState;
     uint32_t _ccTick = 0;                       // generator tick of the CCs
     std::array<uint8_t, GEN_CC_KNOBS> _ccOut{};

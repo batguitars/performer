@@ -61,6 +61,14 @@ void register_sequencer(py::module &m) {
     py::class_<Model> model(m, "Model");
     model
         .def_property_readonly("project", [] (Model &model) { return &model.project(); })
+        .def_property_readonly("clipBoard", [] (Model &model) { return &model.clipBoard(); })
+    ;
+
+    py::class_<ClipBoard> clipBoard(m, "ClipBoard");
+    clipBoard
+        .def("copyPattern", &ClipBoard::copyPattern, "patternIndex"_a)
+        .def("pastePattern", &ClipBoard::pastePattern, "patternIndex"_a)
+        .def("canPastePattern", &ClipBoard::canPastePattern)
     ;
 
     register_project(m);

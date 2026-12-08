@@ -72,7 +72,8 @@ void GenTrackEngine::sendCc(int cc, int value) {
     _engine.sendMidi(MidiPort(target.port()), 0, MidiMessage::makeControlChange(target.channel(), cc, value));
 }
 
-// the type changed: notes off, the new type starts from the beginning
+// the type changed: notes off, the new type starts from the beginning;
+// FX keys forgotten when the type or the MIDI input changed
 void GenTrackEngine::syncKind() {
     if (_genTrack.kind() != _kind) {
         releaseAll();
@@ -81,6 +82,14 @@ void GenTrackEngine::syncKind() {
         _kind = _genTrack.kind();
         gen_state_reset(&_state);
         gen_cc_state_reset(&_ccState);
+        // FX: the keys released meanwhile were not seen (a stale key count
+        // would keep a held chord from being replaced)
+        gen_fx_reset(&_fx);
+    }
+    // the same for a change of the MIDI input
+    if (_genTrack.fxSource() != _fxSource) {
+        _fxSource = _genTrack.fxSource();
+        gen_fx_reset(&_fx);
     }
 }
 
@@ -251,6 +260,9 @@ TrackEngine::TickResult GenTrackEngine::tick(uint32_t tick) {
 }
 
 bool GenTrackEngine::receiveMidi(MidiPort port, const MidiMessage &message) {
+    // a type or MIDI input change resets the keys: first, so a key pressed
+    // right after the change is kept
+    syncKind();
     if (_genTrack.kind() != GenTrack::Kind::FX || !(message.isNoteOn() || message.isNoteOff())) {
         return false;
     }

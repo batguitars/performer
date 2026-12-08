@@ -120,7 +120,9 @@ The LEDs show the pattern's own Pulses and Rotate. If those are routed, the
 pulses that play can differ from the LEDs.
 
 The context menu (Shift + Page) offers **INIT**, **COPY**, **PASTE**,
-**DUPL** and **ROUTE** for the sequence.
+**DUPL** and **ROUTE** for the sequence. Copy, paste and duplicate take
+the whole sequence: generator parameters, cycles, step locks and retrigger
+steps. So does the pattern copy and paste of the Pattern page.
 
 ### F1 RHYTHM
 
@@ -306,6 +308,9 @@ can't be edited there.
 
 The track takes the notes it receives, like a MIDI/CV track: they still
 reach the other tracks, but not MIDI monitoring and recording.
+
+Changing the Type or MIDI In (FX) forgets the held notes, also with Hold:
+keys released meanwhile aren't seen. Press the chord again afterwards.
 
 ## Routing
 

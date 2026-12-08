@@ -577,6 +577,52 @@ class GenTrackTest(tf.UiTest):
         self.controller.wait(50)
         self.assertEqual(self.env.sequencer.engine.genFxNotes(0), [62], "held")
 
+    def test_fx_key_count_reset(self):
+        # a key released while the type is not FX is not seen: the held
+        # chord must still be replaceable afterwards
+        gen = self.fxTrack(hold=True)
+        engine = self.env.sequencer.engine
+        self.midiIn(60, True)
+        gen.kind = sequencer.GenTrack.Kind.Note
+        self.controller.wait(20)
+        self.midiIn(60, False)
+        gen.kind = sequencer.GenTrack.Kind.FX
+        self.controller.wait(20)
+        self.midiIn(64, True)
+        self.midiIn(64, False)
+        self.assertEqual(engine.genFxNotes(0), [64], "type change: new chord")
+        # the same for a change of the MIDI input
+        self.midiIn(67, True)
+        gen.fxSource.channel = 1
+        self.controller.wait(20)
+        self.midiIn(67, False)  # channel 1: not seen
+        gen.fxSource.channel = 0
+        self.controller.wait(20)
+        self.midiIn(69, True)
+        self.midiIn(69, False)
+        self.assertEqual(engine.genFxNotes(0), [69], "MIDI input change: new chord")
+
+    def test_pattern_paste_cycles_locks(self):
+        gen = self.genTrack().genTrack
+        src, dst = gen.sequences[0], gen.sequences[1]
+        src.setParam(P_PULSES, 4)
+        src.numCycles = 2
+        self.assertEqual(src.setCycleParam(1, P_VELOCITY, 40), 0)
+        self.assertEqual(src.setLockParam(2, P_VELOCITY, 30), 0)
+        src.setRetrig(3, True)
+        dst.numCycles = 3
+        self.assertEqual(dst.setLockParam(5, P_VELOCITY, 20), 0)
+        clip = self.env.sequencer.model.clipBoard
+        clip.copyPattern(0)
+        self.assertTrue(clip.canPastePattern())
+        clip.pastePattern(1)
+        self.assertEqual(dst.param(P_PULSES), 4)
+        self.assertEqual(dst.numCycles, 2)
+        self.assertEqual(dst.cycleParam(1, P_VELOCITY), 40)
+        self.assertEqual(dst.lockParam(2, P_VELOCITY), 30)
+        self.assertTrue(dst.retrig(3))
+        self.assertEqual(dst.lockCount(5), 0, "old locks of the target gone")
+
     def test_track_page_type_and_save(self):
         track = self.genTrack()
         gen = track.genTrack

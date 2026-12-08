@@ -207,7 +207,8 @@ Polyphony, track settings, sectioned sequence page and routing targets.
   Copy), RANDOM (Lane, Amount, Phase, Slew, Evolution, Rate). Header shows
   the target ("RHYTHM CY2", "ST5"), '*' marks own values of the target.
   Step keys/LEDs per section and mode; Random: keys 1-14 lanes, 16 new
-  values. Clipboard copies cycles and locks.
+  values. Clipboard copies cycles and locks (sequence copy; the pattern
+  paste dropped them until the review fix below).
 - Tests: 11 new (cycles play/follow/mute, step lock plays, not lockable,
   random velocity lane, save/load, UI cycle edit/keys, lock/retrig, random).
   UI tests 31/31 (two runs), unit tests 8/8.
@@ -259,3 +260,25 @@ Polyphony, track settings, sectioned sequence page and routing targets.
 ### Open
 
 - P5: hardware test (UPDATE.DAT), CPU load with 8 Gen tracks, MIDI timing.
+
+## 2026-12-08: Gen tracks, review fixes
+
+### Done
+
+- Pattern paste (Pattern page) wrote only the generator parameters: the
+  target kept its own cycles, locks and retrigger steps. Now the whole
+  sequence (`GenSequence::setData`, like the sequence paste).
+- FX with Hold: keys released while the type was not FX (or on another MIDI
+  input) were never seen, the key count stayed up and a held chord could
+  not be replaced any more (new keys were added, beyond 8 ignored). The
+  engine now forgets the held notes when the type or MIDI In (FX) changes;
+  receiveMidi() checks this first, so a key right after the change is kept.
+- testsim: `Model.clipBoard` (copyPattern, pastePattern, canPastePattern).
+- Tests: 2 new (pattern paste with cycles/locks, FX key reset); both fail
+  on the old code. UI tests 41/41 (two runs, release), 41/41 ASan, unit
+  tests 8/8.
+- STM32 release: .data 6,344 + .bss 101,200 = 107,544 (unchanged), CCM
+  47,856 (+32); release-gcc14 builds.
+- Review checked and found fine: save/load layout and versions, routing
+  target numbers, note queue (no lost note offs), voice stealing, mute,
+  stop, UI edits while playing (libgen bounds and sanitizes what it plays).

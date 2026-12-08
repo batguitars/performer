@@ -133,7 +133,7 @@ void ClipBoard::pastePattern(int patternIndex) const {
                     track.curveTrack().sequence(patternIndex) = pattern.sequences[trackIndex].data.curve;
                     break;
                 case Track::TrackMode::Gen:
-                    track.genTrack().sequence(patternIndex).setGen(pattern.sequences[trackIndex].data.gen.gen());
+                    track.genTrack().sequence(patternIndex).setData(pattern.sequences[trackIndex].data.gen);
                     break;
                 default:
                     break;
