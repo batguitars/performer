@@ -480,6 +480,17 @@ void register_project(py::module &m) {
         }, "step"_a, "id"_a, "value"_a)
         .def("lockCount", &GenSequence::lockCount, "step"_a)
         .def_property("length", &GenSequence::length, &GenSequence::setLength)
+        .def_property("freeDiv", &GenSequence::freeDiv, &GenSequence::setFreeDiv)
+        .def_property("repFreeDiv", &GenSequence::repFreeDiv, &GenSequence::setRepFreeDiv)
+        .def_property_readonly("pulsesAdded", &GenSequence::pulsesAdded)
+        .def_property_readonly("pulsesRemoved", &GenSequence::pulsesRemoved)
+        .def("pitches", [] (GenSequence &s) {
+            py::list result;
+            for (int i = 0; i < s.gen().num_pitches; ++i) {
+                result.append(int(s.gen().pitches[i]));
+            }
+            return result;
+        })
         // CC step locks: the value, -1 if none; set returns 0 ok, 1 pool
         // full, 3 other locks
         .def("ccLock", [] (GenSequence &s, int step, int knob) {

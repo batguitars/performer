@@ -109,6 +109,7 @@ What the 16 step keys do depends on the section:
 
 - **CYCLE section:** the cycle slots (see [CYCLE](#shift--f2-cycle)).
 - **RANDOM section:** the random lanes (see [RANDOM](#shift--f3-random)).
+- **PITCH section:** a keyboard (see [PITCH](#f2-pitch)).
 - **All other sections:** the steps of the pattern, by the **Step Keys**
   mode of the STEPS section:
 
@@ -142,6 +143,7 @@ steps. So does the pattern copy and paste of the Pattern page.
 | Division | 1/1..1/64, 1/3..1/48, Free | Step length |
 | Velocity | 1-127 | |
 | Sustain  | 0-100 | Note length in % of the step |
+| Free Div. | 1-384 ticks | Step length when Division = Free, in ticks of 1/96 quarter note (24 = 1/16; the note value is shown when it is one). In brackets while Division isn't Free. Shift + encoder: steps of 24. The same in all cycles and steps |
 
 ### F2 PITCH
 
@@ -152,6 +154,16 @@ steps. So does the pattern copy and paste of the Pattern page.
 | Scale      | Chrom, Major, Minor, Penta, Hiraj, Iwato, Tetra, User | |
 | Root       | C..B | |
 | Transpose  | ±24 | In scale steps |
+| Harmony    | turn | Each turn moves one note of the chord one scale step up (right) or down (left), to a scale note not in the menu yet: the note with the smallest move, ties in turn. Turning back moves another note (no undo) |
+| Keyboard   | C-1..C9 octaves | The octave of the step key keyboard |
+
+**Keyboard:** in the PITCH section, step keys 1-12 are one octave (C to B,
+of the Keyboard row; C4-B4 at first): a key adds its note to the note menu,
+or removes it. Step keys 15/16 move the keyboard an octave down/up. LEDs:
+green = the note is in the menu, red = keys 15/16 (while the octave can
+move). The menu keeps at least 1 and at most 8 notes. In a cycle slot or a
+lock step the keys change the slot's or step's menu. FX tracks: the LEDs
+show the notes held, the keys do nothing.
 
 ### F3 VOICE
 
@@ -174,6 +186,7 @@ steps. So does the pattern copy and paste of the Pattern page.
 | Ramp    | ±64 | Velocity change per repeat |
 | Pace    | ±100 | +: each interval longer (up to ×1.5), -: shorter (down to ×0.5) |
 | Overlap | Choke, Tail | Choke: a new pulse stops the repeats of the last one. Tail: they go on (up to 4 chains) |
+| Free Time | 1-384 ticks | Interval when Time = Free, like Free Div. |
 
 ### F5 GROOVE
 
@@ -196,6 +209,7 @@ The track's swing (Project page) applies on top.
 |-----------|--------|---------|
 | Step Keys | Pulse, Lock, Retrig, Clear | What the step keys do (see [Step keys](#step-keys)) |
 | Lock Step | Off, 1-64 | The step whose locks are edited (also with the step keys in mode Lock) |
+| Hand Pulses | None, +a -r | Pulses added (+) and Euclidean pulses removed (-) by hand. Turning the encoder in edit mode clears them all: the pattern plays its Euclidean pulses again |
 
 **Step locks** are values that apply from a step until the next step,
 including the repeats that start on it. Up to 64 locks per pattern (all
@@ -380,16 +394,13 @@ its own value for a routed parameter plays its own value.
 
 - **Hardware:** not yet tested. MIDI timing with 8 voices and the CPU load
   are still to measure.
-- **Clearing pulses:** there is no command yet to remove all pulses added
-  by hand at once (Init clears the whole sequence).
-- **Free divisions:** the length of Free (Division and repeat Time) can't
-  be edited yet.
 - **CC tracks:** no cycles for the knobs (as on the SEQ V4+). FX tracks
   play nothing without notes (no pass-through).
 - **Random lanes per track:** unlike the SEQ V4+, where each pattern has
   its own; a pattern change keeps the lanes.
-- **Pitch editing:** no keyboard entry of notes and no harmony control yet.
-  Notes are set one by one in the Pitch section.
+- **User scale:** Scale = User plays the Gen user scale, which can't be
+  edited on the PER|FORMER yet (all 12 notes, like Chrom; the SEQ V4+ edits
+  it with its keyboard).
 - **Older firmware:** it does not know track mode Gen or project version 35,
   so don't load such projects on it. Projects from earlier builds of this
   branch (versions 32-34) load with what they lack at its defaults: 4 empty

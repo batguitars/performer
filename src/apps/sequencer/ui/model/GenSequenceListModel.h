@@ -78,9 +78,23 @@ public:
     int copySource() const { return _copySource; }
     void setCopySource(int slot) { _copySource = slot; }
     int lane() const { return _lane; }
+
+    // Pitch section: step keys 1-12 are a keyboard of one octave, starting
+    // with note 12 * keyOctave() (5: C4)
+    static constexpr int KeyOctaveMax = 10;
+    int keyOctave() const { return _keyOctave; }
+    void setKeyOctave(int octave) { _keyOctave = clamp(octave, 0, KeyOctaveMax); }
+    bool isFx() const { return _fx != nullptr; }
     void setLane(int lane) { _lane = clamp(lane, 0, GEN_R_COUNT - 1); }
 
     // result of the last edit (the page shows a message), then Ok again
+    // true once after the Hand Pulses row cleared them (the page shows it)
+    bool takeHandPulsesCleared() {
+        bool cleared = _handPulsesCleared;
+        _handPulsesCleared = false;
+        return cleared;
+    }
+
     GenSequence::EditResult takeEditResult() {
         auto result = _editResult;
         _editResult = GenSequence::EditResult::Ok;
@@ -165,6 +179,27 @@ public:
         case Kind::LaneLock:
             str(_track->randomLocked(_lane) ? "On" : "Off");
             break;
+        case Kind::Harmony:
+            str(isFx() ? "MIDI" : "Turn");
+            break;
+        case Kind::KeyOctave:
+            str("C%d-B%d", _keyOctave - 1, _keyOctave - 1);
+            break;
+        case Kind::FreeDiv:
+            printTicks(sequence().freeDiv(), sequence().gen().division == GEN_DIV_FREE, str);
+            break;
+        case Kind::RepFreeDiv:
+            printTicks(sequence().repFreeDiv(), sequence().gen().rep_division == GEN_DIV_FREE, str);
+            break;
+        case Kind::HandPulses: {
+            const auto &seq = sequence();
+            if (seq.pulsesAdded() == 0 && seq.pulsesRemoved() == 0) {
+                str("None");
+            } else {
+                str("+%d -%d", seq.pulsesAdded(), seq.pulsesRemoved());
+            }
+            break;
+        }
         case Kind::Length: {
             char name[6];
             gen_length_name(sequence().length(), name);
@@ -248,6 +283,27 @@ public:
             // the same in all cycles and steps: the pattern's own value
             seq.setLength(seq.length() + value * (shift ? 4 : 1));
             break;
+        case Kind::Harmony:
+            if (!isFx()) {
+                _editResult = seq.harmonyIn(value, _target);
+            }
+            break;
+        case Kind::KeyOctave:
+            setKeyOctave(_keyOctave + value);
+            break;
+        // free divisions: the same in all cycles and steps; Shift: 1/16 steps
+        case Kind::FreeDiv:
+            seq.setFreeDiv(seq.freeDiv() + value * (shift ? GEN_PPQN / 4 : 1));
+            break;
+        case Kind::RepFreeDiv:
+            seq.setRepFreeDiv(seq.repFreeDiv() + value * (shift ? GEN_PPQN / 4 : 1));
+            break;
+        case Kind::HandPulses:
+            if (seq.pulsesAdded() || seq.pulsesRemoved()) {
+                seq.clearHandPulses();
+                _handPulsesCleared = true;
+            }
+            break;
         }
     }
 
@@ -273,6 +329,11 @@ private:
         Rate,
         LaneLock,
         Length,
+        Harmony,
+        KeyOctave,
+        FreeDiv,
+        RepFreeDiv,
+        HandPulses,
     };
 
     struct Item {
@@ -284,7 +345,24 @@ private:
         const char *on;
     };
 
-    static constexpr int MaxRows = 12;
+    static constexpr int MaxRows = 14;
+
+    // ticks at GEN_PPQN, with the note value when it is one; in brackets
+    // when the division doesn't use it
+    static void printTicks(int ticks, bool used, StringBuilder &str) {
+        static const struct { int ticks; const char *name; } values[] = {
+            { 384, "1/1" }, { 192, "1/2" }, { 96, "1/4" }, { 48, "1/8" }, { 24, "1/16" }, { 12, "1/32" }, { 6, "1/64" },
+            { 128, "1/3" }, { 64, "1/6" }, { 32, "1/12" }, { 16, "1/24" }, { 8, "1/48" },
+        };
+        str(used ? "" : "(");
+        str("%d", ticks);
+        for (const auto &v : values) {
+            if (v.ticks == ticks) {
+                str(" %s", v.name);
+            }
+        }
+        str(used ? "" : ")");
+    }
 
     static void printTarget(int index, StringBuilder &str) {
         if (index < 0) {
@@ -339,6 +417,7 @@ private:
                 P("Division", GEN_P_DIVISION),
                 P("Velocity", GEN_P_VELOCITY),
                 P("Sustain", GEN_P_SUSTAIN),
+                S("Free Div.", FreeDiv),
                 { nullptr }
             },
             {   // Pitch
@@ -354,6 +433,8 @@ private:
                 P("Scale", GEN_P_SCALE),
                 P("Root", GEN_P_ROOT),
                 P("Transpose", GEN_P_TRANSPOSE),
+                S("Harmony", Harmony),
+                S("Keyboard", KeyOctave),
                 { nullptr }
             },
             {   // Voice
@@ -372,6 +453,7 @@ private:
                 P("Ramp", GEN_P_RAMP),
                 P("Pace", GEN_P_PACE),
                 F("Overlap", GEN_FLAG_TAIL, "Choke", "Tail"),
+                S("Free Time", RepFreeDiv),
                 { nullptr }
             },
             {   // Groove
@@ -388,6 +470,7 @@ private:
             {   // Steps
                 S("Step Keys", KeyMode),
                 S("Lock Step", LockStep),
+                S("Hand Pulses", HandPulses),
                 { nullptr }
             },
             {   // Cycle
@@ -422,6 +505,8 @@ private:
     CycleAction _cycleAction = CycleAction::Edit;
     int8_t _copySource = -1;
     uint8_t _lane = GEN_R_VELOCITY;
+    uint8_t _keyOctave = 5;
+    bool _handPulsesCleared = false;
     GenSequence::EditResult _editResult = GenSequence::EditResult::Ok;
     const gen_fx_t *_fx = nullptr;
 };

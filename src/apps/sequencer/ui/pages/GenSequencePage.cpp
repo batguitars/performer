@@ -294,6 +294,28 @@ void GenSequencePage::updateLeds(Leds &leds) {
         return;
     }
 
+    if (section == Section::Pitch) {
+        // keyboard: green = note in the menu of the edit target (FX: the
+        // notes held), keys 15/16 (red): octave down/up
+        gen_track_t menu = seq.genIn(_listModel.target());
+        auto engine = genEngine();
+        if (_listModel.isFx() && engine) {
+            const auto &fx = engine->fxNotes();
+            menu.num_pitches = 0;
+            for (int i = 0; i < fx.count && i < GEN_MAX_PITCHES; ++i) {
+                menu.pitches[menu.num_pitches++] = fx.notes[i];
+            }
+        }
+        int base = 12 * _listModel.keyOctave();
+        for (int i = 0; i < StepCount; ++i) {
+            bool green = i < 12 && base + i <= 127 && gen_pitch_in_menu(&menu, base + i);
+            bool red = (i == 14 && _listModel.keyOctave() > 0) ||
+                       (i == 15 && _listModel.keyOctave() < GenSequenceListModel::KeyOctaveMax);
+            leds.set(MatrixMap::fromStep(i), red, green);
+        }
+        return;
+    }
+
     if (section == Section::Random) {
         // lanes: green = in use, red = selected; key 16: new values
         const auto &track = _project.selectedTrack().genTrack();
@@ -391,6 +413,7 @@ void GenSequencePage::keyPress(KeyPressEvent &event) {
         switch (_listModel.section()) {
         case Section::Cycle:    cycleKey(key.step()); break;
         case Section::Random:   randomKey(key.step()); break;
+        case Section::Pitch:    pitchKey(key.step()); break;
         default:                stepKey(key.step()); break;
         }
         event.consume();
@@ -417,6 +440,9 @@ void GenSequencePage::encoder(EncoderEvent &event) {
         return;
     }
     showEditResult();
+    if (_listModel.takeHandPulsesCleared()) {
+        showMessage("HAND PULSES CLEARED");
+    }
 }
 
 void GenSequencePage::showEditResult() {
@@ -435,6 +461,7 @@ void GenSequencePage::showResult(GenSequence::EditResult result, bool cycle) {
         showMessage("STEPS HAVE CC LOCKS: CLEAR THEM");
         break;
     case GenSequence::EditResult::Ok:
+    case GenSequence::EditResult::NoChange:
         break;
     }
 }
@@ -459,6 +486,34 @@ void GenSequencePage::newProbPhase() {
     auto result = seq.setParamIn(GEN_P_PROB_PHASE, next, target);
     if (result == GenSequence::EditResult::Ok) {
         showMessage("NEW PROBABILITY PHASE");
+    } else {
+        showResult(result, target.cycle >= 0);
+    }
+}
+
+// Pitch section: keys 1-12 add/remove notes of the menu (in the edit
+// target), keys 15/16 move the keyboard an octave down/up
+void GenSequencePage::pitchKey(int index) {
+    if (index == 14 || index == 15) {
+        _listModel.setKeyOctave(_listModel.keyOctave() + (index == 15 ? 1 : -1));
+        return;
+    }
+    if (index >= 12) {
+        return;
+    }
+    if (_listModel.isFx()) {
+        showMessage("FX: THE NOTES COME FROM MIDI");
+        return;
+    }
+    int note = 12 * _listModel.keyOctave() + index;
+    if (note > 127) {
+        return;
+    }
+    auto target = _listModel.target();
+    auto &seq = sequence();
+    auto result = seq.toggleNoteIn(note, target);
+    if (result == GenSequence::EditResult::NoChange) {
+        showMessage(seq.genIn(target).num_pitches <= 1 ? "ONE NOTE IS THE MINIMUM" : "EIGHT NOTES ARE THE MAXIMUM");
     } else {
         showResult(result, target.cycle >= 0);
     }

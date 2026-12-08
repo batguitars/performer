@@ -34,6 +34,7 @@ public:
 private:
     void setSection(int section);
     void stepKey(int index);
+    void pitchKey(int index);
     void cycleKey(int slot);
     void randomKey(int index);
     void showEditResult();

@@ -710,6 +710,114 @@ class GenTrackTest(tf.UiTest):
         self.assertEqual(seq.setCcLock(2, 0, 80), 0)
         self.assertEqual(seq.setLockParam(1, P_VELOCITY, 50), 3)
 
+    # ---- keyboard, harmony, free divisions, hand pulses ----
+
+    def test_pitch_keyboard(self):
+        # PITCH: step keys 1-12 = C4..B4 (keys 15/16: octave), in the edit
+        # target
+        seq = self.genTrack().genTrack.sequences[0]
+        before = seq.pitches()
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        c.press("f2").wait()
+        note = 61 if 61 not in before else 62
+        c.press("step%d" % (note - 60 + 1)).wait()
+        self.assertIn(note, seq.pitches())
+        self.assertTrue(self.stepLed(note - 60)[1], "green: in the menu")
+        c.press("step%d" % (note - 60 + 1)).wait()
+        self.assertEqual(seq.pitches(), before)
+        c.press("step16").press("step1").wait()  # octave up: C5
+        self.assertIn(72, seq.pitches())
+        c.press("step1").press("step15").wait()  # back
+        self.assertEqual(seq.pitches(), before)
+        # cycle slot 2: only the slot's menu
+        self.shiftF(2)
+        c.press("step2").wait()
+        c.press("f2").wait()
+        c.press("step%d" % (note - 60 + 1)).wait()
+        self.assertEqual(seq.pitches(), before, "pattern menu kept")
+        self.assertEqual(seq.cycleParam(1, P_NUM_PITCHES), len(before) + 1)
+
+    def test_pitch_keyboard_limits(self):
+        seq = self.genTrack().genTrack.sequences[0]
+        seq.setParam(P_NUM_PITCHES, 1)
+        only = seq.pitches()[0]
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        c.press("f2").wait()
+        octave = only // 12
+        for _ in range(abs(octave - 5)):
+            c.press("step16" if octave > 5 else "step15")
+        c.press("step%d" % (only % 12 + 1)).wait()
+        self.assertEqual(seq.pitches(), [only], "the last note stays")
+
+    def test_harmony(self):
+        # PITCH row Harmony (13th): one note moves one scale step per turn
+        seq = self.genTrack().genTrack.sequences[0]
+        seq.setParam(P_NUM_PITCHES, 3)
+        for i, n in enumerate([60, 64, 67]):
+            seq.setParam(P_PITCH0 + i, n)
+        before = seq.pitches()
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        c.press("f2").wait()
+        for _ in range(12):
+            c.right()
+        c.encoder().right().encoder().wait()
+        after = seq.pitches()
+        self.assertEqual(len(after), 3)
+        moved = [n for n in after if n not in before]
+        self.assertEqual(len(moved), 1, "one note moved")
+        self.assertGreater(sum(after), sum(before), "upwards")
+
+    def test_free_division(self):
+        # RHYTHM row Free Div. (7th): ticks at 96 PPQN, Shift: 1/16 steps;
+        # 48 ticks = 1/8: half the steps of 1/16
+        seq = self.genTrack().genTrack.sequences[0]
+        seq.setParam(P_PULSES, 16)
+        seq.setParam(P_DIVISION, 12)  # Free
+        seq.freeDiv = 24
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        for _ in range(6):
+            c.right()
+        c.encoder().down("shift").right().up("shift").encoder().wait()
+        self.assertEqual(seq.freeDiv, 48)
+        c.encoder().right().left().encoder().wait()
+        self.assertEqual(seq.freeDiv, 48)
+        c.press("play")
+        steps = self.stepTrace(2000)
+        c.press("play")
+        self.assertTrue(6 <= len(steps) <= 10, "about 8 steps of 1/8 in 2 s: %s" % steps)
+
+    def test_free_time(self):
+        # REPEAT row Free Time (6th)
+        seq = self.genTrack().genTrack.sequences[0]
+        seq.repFreeDiv = 24
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        c.press("f4").wait()
+        for _ in range(5):
+            c.right()
+        c.encoder().right().right().right().encoder().wait()
+        self.assertEqual(seq.repFreeDiv, 27)
+
+    def test_hand_pulses_clear(self):
+        # STEPS row Hand Pulses (3rd): turning clears added/removed pulses
+        seq = self.genTrack().genTrack.sequences[0]
+        seq.setParam(P_PULSES, 4)
+        euclid = [seq.isPulse(i) for i in range(16)]
+        seq.toggleStep(1)
+        seq.toggleStep(0)
+        self.assertEqual((seq.pulsesAdded, seq.pulsesRemoved), (1, 1))
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        self.shiftF(1)
+        c.right().right()
+        c.encoder().left().encoder().wait()
+        self.assertEqual((seq.pulsesAdded, seq.pulsesRemoved), (0, 0))
+        self.assertEqual([seq.isPulse(i) for i in range(16)], euclid)
+
     def fxTrack(self, hold=False):
         gen = self.genTrack().genTrack
         gen.kind = sequencer.GenTrack.Kind.FX

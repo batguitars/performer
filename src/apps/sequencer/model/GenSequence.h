@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <cstdlib>
 
 // One pattern of a Gen track: the parameters of the libgen generator
 // (gen_track_t), its cycles (variations played one per loop) and its step
@@ -33,6 +34,7 @@ public:
         PoolFull,       // no room for more cycle values / locks
         NotLockable,    // the parameter can't be locked to a step
         OtherLocks,     // the steps have locks of the other kind (CC / note)
+        NoChange,       // nothing changed (e.g. a full note menu)
     };
 
     //----------------------------------------
@@ -85,6 +87,34 @@ public:
     EditResult setParamIn(int id, int value, EditTarget target);
     EditResult editParamIn(int id, int value, bool shift, EditTarget target);
     void printParamIn(int id, EditTarget target, StringBuilder &str) const;
+
+    // the note menu of the target: adds or removes a note (NoChange: the
+    // last note can't go, a full menu takes no more), harmony: moves one
+    // note of the chord steps times one scale step up (+) or down (-)
+    EditResult toggleNoteIn(int note, EditTarget target) {
+        return editGenIn(target, [note] (gen_track_t &gen) { return gen_pitch_toggle(&gen, note) != 0; });
+    }
+    EditResult harmonyIn(int steps, EditTarget target) {
+        return editGenIn(target, [steps] (gen_track_t &gen) {
+            bool changed = false;
+            for (int i = 0; i < std::abs(steps); ++i) {
+                changed |= gen_harmony(&gen, steps) != 0;
+            }
+            return changed;
+        });
+    }
+
+    // free divisions in ticks (GEN_PPQN), used with Division / Time = Free;
+    // the same in all cycles and steps
+    int freeDiv() const { return _gen.free_div; }
+    void setFreeDiv(int ticks) { _gen.free_div = clamp(ticks, GEN_FREE_DIV_MIN, GEN_FREE_DIV_MAX); }
+    int repFreeDiv() const { return _gen.rep_free_div; }
+    void setRepFreeDiv(int ticks) { _gen.rep_free_div = clamp(ticks, GEN_FREE_DIV_MIN, GEN_FREE_DIV_MAX); }
+
+    // pulses changed by hand (the same in all cycles and steps)
+    int pulsesAdded() const { return __builtin_popcountll(_gen.add_mask); }
+    int pulsesRemoved() const { return __builtin_popcountll(_gen.del_mask); }
+    void clearHandPulses() { gen_clear_manual(&_gen); }
 
     // cycles
 
@@ -150,6 +180,35 @@ public:
 
 private:
     void setTrackIndex(int trackIndex) { _trackIndex = trackIndex; }
+
+    // applies fn (returns true if it changed the gen) to the target's values
+    template<typename Fn>
+    EditResult editGenIn(EditTarget target, Fn fn) {
+        if (target.own()) {
+            gen_track_t before = _gen;
+            if (!fn(_gen)) {
+                return EditResult::NoChange;
+            }
+            gen_cycles_follow(&_cycles, &before, &_gen);
+            gen_locks_follow(&_locks, &before, &_gen);
+            return EditResult::Ok;
+        }
+        gen_track_t before = genIn(target);
+        gen_track_t after = before;
+        if (!fn(after)) {
+            return EditResult::NoChange;
+        }
+        int result = target.cycle >= 0 ?
+            gen_cycle_store(&_cycles, target.cycle, &_gen, &before, &after) :
+            gen_lock_store(&_locks, target.step, &_gen, &before, &after);
+        if (result == -2) {
+            return EditResult::NotLockable;
+        }
+        if (result == -3) {
+            return EditResult::OtherLocks;
+        }
+        return result < 0 ? EditResult::PoolFull : EditResult::Ok;
+    }
 
     int8_t _trackIndex = -1;
     gen_track_t _gen;

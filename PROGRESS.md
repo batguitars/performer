@@ -337,3 +337,25 @@ Polyphony, track settings, sectioned sequence page and routing targets.
 - Manual: Length, JUMP, NEW PROB, Lock, STEPS on CC tracks, routed LEDs.
 - Hardware checklist ~/gen_tracks_hardware_test.md, CPU estimate
   ~/gen_tracks_cpu_load.md (also in the mios32 work).
+
+## 2026-12-08: Gen keyboard, harmony, free divisions, hand pulses (commit see git log)
+
+### Done
+
+- PITCH section: step keys 1-12 are a one-octave keyboard (adds/removes
+  notes of the menu in the edit target; keys 15/16 octave), rows Harmony
+  (gen_harmony per turn) and Keyboard (octave). LEDs: notes in the menu
+  (FX: the notes held).
+- RHYTHM row Free Div., REPEAT row Free Time (ticks, Shift: steps of 24;
+  in brackets while not used). At the section ends, so the rows above keep
+  their places.
+- STEPS row Hand Pulses (+added -removed): turning clears them
+  (gen_clear_manual).
+- GenSequence: toggleNoteIn/harmonyIn through editGenIn (own values with
+  follow, or cycle/lock store), EditResult::NoChange; free division
+  accessors; pulsesAdded/Removed/clearHandPulses. Python bindings.
+- 6 new UI tests. UI tests 55/55 (release twice, ASan), unit tests 8/8;
+  STM32 release (.text 396,104, .data 6,380, .bss 101,200, CCM 47,968)
+  and release-gcc14 build.
+- Manual: keyboard, Harmony, Free Div./Time, Hand Pulses; open items
+  updated (new: the Gen user scale isn't editable here).
