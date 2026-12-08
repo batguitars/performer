@@ -338,7 +338,7 @@ Polyphony, track settings, sectioned sequence page and routing targets.
 - Hardware checklist ~/gen_tracks_hardware_test.md, CPU estimate
   ~/gen_tracks_cpu_load.md (also in the mios32 work).
 
-## 2026-12-08: Gen keyboard, harmony, free divisions, hand pulses (commit see git log)
+## 2026-12-08: Gen keyboard, harmony, free divisions, hand pulses (commit 848736b)
 
 ### Done
 
