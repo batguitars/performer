@@ -93,9 +93,12 @@ void GenTrackEngine::syncKind() {
     }
 }
 
+// the steps and division of the pattern clock the CC step locks
 void GenTrackEngine::updateCcOutputs() {
+    const gen_track_t *gen = _sequence ? &_sequence->gen() : nullptr;
+    const gen_locks_t *locks = _sequence ? &_sequence->locks() : nullptr;
     for (int k = 0; k < GEN_CC_KNOBS; ++k) {
-        _ccOut[k] = gen_cc_output(&_genTrack.cc(), &_ccState, k, _ccTick);
+        _ccOut[k] = gen_cc_output_at(&_genTrack.cc(), gen, locks, k, _ccTick);
     }
 }
 
@@ -209,7 +212,8 @@ void GenTrackEngine::tickNotes(uint32_t tick, uint32_t genTick) {
 
 void GenTrackEngine::tickCc(uint32_t genTick) {
     _ccTick = genTick;
-    int count = gen_cc_tick(&_genTrack.cc(), &_ccState, genTick, ccEvents, GEN_CC_KNOBS);
+    int count = gen_cc_tick_at(&_genTrack.cc(), &_ccState, &_sequence->gen(), &_sequence->locks(),
+                               genTick, ccEvents, GEN_CC_KNOBS);
     for (int i = 0; i < count; ++i) {
         sendCc(ccEvents[i].cc, ccEvents[i].value);
     }
@@ -229,6 +233,12 @@ TrackEngine::TickResult GenTrackEngine::tick(uint32_t tick) {
     }
 
     syncKind();
+
+    uint32_t jumpSeed = _jumpSeed;
+    if (jumpSeed) {
+        _jumpSeed = 0;
+        gen_jump(&_sequence->gen(), &_state, jumpSeed);
+    }
 
     if (_started && (tick - _startTick) % TicksPerGenTick == 0) {
         uint32_t genTick = (tick - _startTick) / TicksPerGenTick;
@@ -287,7 +297,8 @@ void GenTrackEngine::update(float dt) {
             bool touched = _touchKnob[k];
             _touchKnob[k] = 0;
             if (touched || (presets && (cc.knob[k].flags & GEN_CC_PRESET))) {
-                sendCc(cc.knob[k].cc, gen_cc_touch(&cc, &_ccState, k, _ccTick));
+                sendCc(cc.knob[k].cc, gen_cc_touch_at(&cc, &_ccState, _sequence ? &_sequence->gen() : nullptr,
+                                                      _sequence ? &_sequence->locks() : nullptr, k, _ccTick));
             }
         }
         updateCcOutputs();

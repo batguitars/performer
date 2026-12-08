@@ -314,3 +314,26 @@ Polyphony, track settings, sectioned sequence page and routing targets.
   (two runs, release; ASan), unit tests 8/8; STM32 release and
   release-gcc14 build (.data + .bss unchanged).
 - Manual: ROUTE is off on CC tracks.
+
+## 2026-12-08: Gen Length, JUMP, lane lock, NEW PROB, CC step locks, routed LEDs (commit pending)
+
+### Done
+
+- libgen storage version 8 (vendored copy updated).
+- CYCLE row Length (Off, 1/16-1/2 bar, 1-64 bars); Shift + F4 JUMP (random
+  start); Shift + F5 NEW PROB (new probability phase of the edit target).
+- RANDOM row Lock: the lane keeps its values (no evolution, new values skip
+  it).
+- CC tracks: Shift + F1 STEPS: Steps, Division, Lock Step and the 14 knob
+  values locked to the step; step keys select, Shift + step clears.
+  `EditResult::OtherLocks` when the pool holds note locks (and the other
+  way round). The CV outputs follow the locked values.
+- Step LEDs show the routed Pulses/Rotate.
+- Python bindings: GenTrack randomLocked/setRandomLocked/randomValues,
+  GenSequence length/ccLock/setCcLock, Engine genCcStep.
+- 7 new UI tests (`test_routed_pulse_leds` fails on the old LED code). UI
+  tests 49/49 (release, ASan), unit tests 8/8; STM32 release (.data 6,380,
+  .bss 101,200, CCM 47,968, .text 392,344) and release-gcc14 build.
+- Manual: Length, JUMP, NEW PROB, Lock, STEPS on CC tracks, routed LEDs.
+- Hardware checklist ~/gen_tracks_hardware_test.md, CPU estimate
+  ~/gen_tracks_cpu_load.md (also in the mios32 work).

@@ -32,6 +32,7 @@ public:
         Ok,
         PoolFull,       // no room for more cycle values / locks
         NotLockable,    // the parameter can't be locked to a step
+        OtherLocks,     // the steps have locks of the other kind (CC / note)
     };
 
     //----------------------------------------
@@ -87,6 +88,12 @@ public:
 
     // cycles
 
+    // length: the pattern restarts after it (also in the middle of its
+    // steps, each restart is a loop: the next cycle plays); 0 = off, see
+    // gen_length_ticks(). The same in all cycles and steps.
+    int length() const { return _gen.length; }
+    void setLength(int length) { _gen.length = clamp(length, int(GEN_LENGTH_OFF), int(GEN_LENGTH_MAX)); }
+
     const gen_cycles_t &cycles() const { return _cycles; }
     int numCycles() const { return _cycles.num_cycles; }
     void setNumCycles(int count) { _cycles.num_cycles = clamp(count, 1, GEN_MAX_CYCLES); }
@@ -105,6 +112,18 @@ public:
     void setRetrig(int step, bool on) { gen_retrig_set(&_locks, step, on); }
 
     static bool lockable(int id) { return gen_lockable(id); }
+
+    // CC tracks: knob values locked to steps (the steps and division of the
+    // pattern clock them); value < 0 removes the lock
+    bool ccLock(int step, int knob, int &value) const { return gen_cc_lock_get(&_locks, step, knob, &value); }
+    EditResult setCcLock(int step, int knob, int value) {
+        if (value < 0) {
+            gen_cc_lock_unset(&_locks, step, knob);
+            return EditResult::Ok;
+        }
+        int result = gen_cc_lock_set(&_locks, step, knob, std::min(value, 127));
+        return result == -3 ? EditResult::OtherLocks : (result < 0 ? EditResult::PoolFull : EditResult::Ok);
+    }
 
     // trackIndex
 

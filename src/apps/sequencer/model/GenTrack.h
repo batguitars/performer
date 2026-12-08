@@ -199,6 +199,9 @@ public:
     // divisions as gen_track_t division, not Free
     void setRandomRate(int rate) { _random.rate = clamp(rate, 0, GEN_DIV_FREE - 1); }
     void newRandomValues(uint16_t seed) { gen_random_reseed(&_random, seed); }
+    // locked lane: keeps its values (no evolution, no new values)
+    bool randomLocked(int target) const { return gen_random_locked(&_random, target); }
+    void setRandomLocked(int target, bool lock) { gen_random_set_lock(&_random, target, lock); }
 
     // sequences
 

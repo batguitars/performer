@@ -79,6 +79,14 @@ The Sequence page edits the generator parameters of the selected pattern.
 names while Shift is held). Shift + encoder makes larger steps: octaves for
 notes and Transpose, steps of 10 for wide ranges.
 
+Two actions on Shift + F4/F5:
+
+- **Shift + F4 JUMP:** random start ("glitch", like CLEAR on the T-1): the
+  next step is a random one, the Length (CYCLE section) counts from there,
+  running repeats stop.
+- **Shift + F5 NEW PROB:** a new random Prob. Phase, so other notes are left
+  out (in the edit target: with a cycle slot selected, the slot's phase).
+
 ### Edit target
 
 Edits normally change the pattern's own values. With a cycle slot (CYCLE
@@ -116,8 +124,8 @@ steps in windows of 16 (1-16, 17-32, 33-48, 49-64): **Shift + Left/Right**
 moves the window, and the Left/Right/Global LEDs show which one, as on note
 tracks.
 
-The LEDs show the pattern's own Pulses and Rotate. If those are routed, the
-pulses that play can differ from the LEDs.
+The LEDs show the pulses that play: with routed Pulses or Rotate, the
+routed ones.
 
 The context menu (Shift + Page) offers **INIT**, **COPY**, **PASTE**,
 **DUPL** and **ROUTE** for the sequence. Copy, paste and duplicate take
@@ -211,6 +219,7 @@ the first loop, cycle 2 on the second, and so on, then again from 1.
 | Cycles     | 1-16 | Number of cycles (default 4; they are all the same until edited) |
 | Edit Cycle | Off, 1-16 | The slot whose values are edited (see [Edit target](#edit-target)) |
 | Step Keys  | Edit, Mute, Clear, Copy | What the step keys do with the slots |
+| Length     | Off, 1/16 bar .. 1/2 bar, 1-64 bars | The pattern starts again from step 1 after this time, also in the middle of its steps (16 steps with Length 1/4 bar play steps 1-4; 5 steps with Length 1 bar give a polymeter that restarts every bar). Each restart is a loop: the next cycle plays. Shift + encoder: steps of 4 |
 
 Step keys 1-16 are the slots:
 
@@ -224,8 +233,8 @@ LEDs: green = slot plays, red = playing now, yellow = the slot edited (or
 the copy source), dark = muted or beyond Cycles.
 
 All slots share a pool of 48 changed values. When it is full, the page
-shows "NO ROOM FOR MORE CYCLE VALUES". Pulses added by hand and the user
-scale are the same in all cycles.
+shows "NO ROOM FOR MORE CYCLE VALUES". Pulses added by hand, the user
+scale and the Length are the same in all cycles.
 
 ### Shift + F3 RANDOM
 
@@ -241,8 +250,10 @@ patterns of the track share them (on the SEQ V4+ they are per pattern).
 | Slew      | 0-100 % | Glides between the lane values |
 | Evolution | 0-100 % | Chance that a lane value is replaced while playing (all lanes) |
 | Rate      | 1/1..1/48 | How fast the rate lanes move (all lanes) |
+| Lock      | Off, On | On: the lane keeps its values (no evolution; step key 16 doesn't change them) |
 
-Step keys 1-14 select the lane, step key 16 makes new values for all lanes.
+Step keys 1-14 select the lane, step key 16 makes new values for all lanes
+(not for locked ones).
 LEDs: green = lane in use (Amount ≠ 0), red = the lane selected.
 
 What the lanes do, by sign of the Amount:
@@ -297,6 +308,31 @@ The Sequence page shows the knobs (header `CC KNOBS`):
 Step keys 1-14 toggle the preset flag of a knob, step key 16 sends the
 presets now. LEDs: green = preset, red = the knob selected.
 
+### Shift + F1 STEPS: step locks
+
+A CC track runs through the steps of its pattern and can lock knob values
+to steps (per pattern).
+
+| Row         | Values | Meaning |
+|-------------|--------|---------|
+| Steps       | 1-64 | Steps of the pattern (16 by default) |
+| Division    | 1/1..1/48 | Length of a step (1/16 by default) |
+| Lock Step   | Off, 1-Steps | The step whose knob values are edited |
+| Knob 1-14   | -, 0-127 | The value locked to that step; `-`: the knob's own value plays |
+
+The step keys select the step (the same key again: off; header e.g.
+`STEPS ST3`); **Shift + step key** clears the locks of that step. Tracks
+over 16 steps: Shift + Left/Right moves the 16 steps shown. The first turn
+of a knob row starts from the knob's own value; turning below 0 removes the
+lock. On a locked step the knob sends the locked value (its random lane
+moves around it), afterwards its own value again; the CV output follows.
+LEDs: green = steps with locks, red = the step edited or playing.
+
+The locks share the pool of 64 locks of the pattern with the note step
+locks: a pattern that still has note locks (from before the type change)
+takes no CC locks ("STEPS HAVE NOTE LOCKS") until those steps are cleared
+with Shift + step key, and the other way round.
+
 Unlike the SEQ V4+ (per pattern), the knobs belong to the track: all
 patterns share them.
 
@@ -344,14 +380,12 @@ its own value for a routed parameter plays its own value.
 
 - **Hardware:** not yet tested. MIDI timing with 8 voices and the CPU load
   are still to measure.
-- **Routed Pulses/Rotate:** the step LEDs don't show them yet.
 - **Clearing pulses:** there is no command yet to remove all pulses added
   by hand at once (Init clears the whole sequence).
 - **Free divisions:** the length of Free (Division and repeat Time) can't
   be edited yet.
-- **CC tracks:** no step locks of knob values and no cycles for the knobs
-  (as on the SEQ V4+). FX tracks play nothing without notes (no
-  pass-through).
+- **CC tracks:** no cycles for the knobs (as on the SEQ V4+). FX tracks
+  play nothing without notes (no pass-through).
 - **Random lanes per track:** unlike the SEQ V4+, where each pattern has
   its own; a pattern change keeps the lanes.
 - **Pitch editing:** no keyboard entry of notes and no harmony control yet.

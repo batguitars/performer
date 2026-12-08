@@ -30,8 +30,8 @@ static const ContextMenuModel::Item contextMenuItems[] = {
 };
 
 static const char *functionNames[] = { "RHYTHM", "PITCH", "VOICE", "REPEAT", "GROOVE" };
-// with Shift
-static const char *shiftFunctionNames[] = { "STEPS", "CYCLE", "RANDOM", nullptr, nullptr };
+// with Shift (F4/F5: actions)
+static const char *shiftFunctionNames[] = { "STEPS", "CYCLE", "RANDOM", "JUMP", "NEW PROB" };
 
 using KeyMode = GenSequenceListModel::KeyMode;
 using CycleAction = GenSequenceListModel::CycleAction;
@@ -44,7 +44,7 @@ GenSequencePage::GenSequencePage(PageManager &manager, PageContext &context) :
 // TopPage enters the page again when the track or pattern changes
 void GenSequencePage::enter() {
     _listModel.setTrack(_project, _project.selectedTrack().genTrack());
-    _ccListModel.setTrack(_project.selectedTrack().genTrack());
+    _ccListModel.setTrack(_project, _project.selectedTrack().genTrack());
     syncListModel();
 }
 
@@ -71,17 +71,50 @@ GenTrackEngine *GenSequencePage::genEngine() {
 }
 
 static const char *ccFunctionNames[] = { "VALUE", "CC#", "PRESET", "RANDOM", "LANE" };
+static const char *ccShiftFunctionNames[] = { "STEPS", nullptr, nullptr, nullptr, nullptr };
 
 void GenSequencePage::drawCc(Canvas &canvas) {
     WindowPainter::clear(canvas);
     WindowPainter::drawHeader(canvas, _model, _engine, "CC KNOBS");
-    WindowPainter::drawActiveFunction(canvas, GenCcListModel::sectionName(_ccListModel.section()));
-    WindowPainter::drawFooter(canvas, ccFunctionNames, pageKeyState(), _ccListModel.section());
+    int section = _ccListModel.section();
+    FixedStringBuilder<16> active("%s", GenCcListModel::sectionName(section));
+    if (section == GenCcListModel::Steps && _ccListModel.lockStep() >= 0) {
+        active(" ST%d", _ccListModel.lockStep() + 1);
+    }
+    WindowPainter::drawActiveFunction(canvas, active);
+    int first = GenCcListModel::FirstShiftSection;
+    if (globalKeyState()[Key::Shift]) {
+        WindowPainter::drawFooter(canvas, ccShiftFunctionNames, pageKeyState(), section >= first ? section - first : -1);
+    } else {
+        WindowPainter::drawFooter(canvas, ccFunctionNames, pageKeyState(), section < first ? section : -1);
+    }
     ListPage::draw(canvas);
 }
 
-// step keys 1-14: preset knobs (green), the knob selected (red); key 16
+// step keys 1-14: preset knobs (green), the knob selected (red); key 16.
+// Steps section: the steps (red: edited or playing, green: with locks)
 void GenSequencePage::updateCcLeds(Leds &leds) {
+    if (_ccListModel.section() == GenCcListModel::Steps) {
+        const auto &seq = sequence();
+        _stepPage = std::min(_stepPage, stepPageCount() - 1);
+        int playing = -1;
+        auto engine = genEngine();
+        if (engine && &engine->sequence() == &seq) {
+            playing = engine->ccStep();
+        }
+        int lockStep = _ccListModel.lockStep();
+        for (int i = 0; i < StepCount; ++i) {
+            int step = stepOffset() + i;
+            bool inside = step < seq.gen().steps;
+            bool red = inside && (step == lockStep || step == playing);
+            bool green = inside && (seq.lockCount(step) > 0 || step == lockStep);
+            leds.set(MatrixMap::fromStep(i), red, green);
+        }
+        if (stepPageCount() > 1) {
+            LedPainter::drawSelectedSequenceSection(leds, _stepPage);
+        }
+        return;
+    }
     const auto &track = _project.selectedTrack().genTrack();
     int selected = _ccListModel.knob(selectedRow());
     for (int i = 0; i < StepCount; ++i) {
@@ -92,11 +125,41 @@ void GenSequencePage::updateCcLeds(Leds &leds) {
 
 void GenSequencePage::ccKeyPress(KeyPressEvent &event) {
     const auto &key = event.key();
-    if (key.isFunction() && !key.shiftModifier()) {
-        if (key.function() != _ccListModel.section()) {
-            _ccListModel.setSection(key.function());
+    if (key.isFunction()) {
+        int section = key.function();
+        if (key.shiftModifier()) {
+            section += GenCcListModel::FirstShiftSection;
+            if (section >= GenCcListModel::SectionCount) {
+                event.consume();
+                return;
+            }
+        }
+        if (section != _ccListModel.section()) {
+            _ccListModel.setSection(section);
             setListModel(_ccListModel);
         }
+        event.consume();
+        return;
+    }
+    if (key.isStep() && _ccListModel.section() == GenCcListModel::Steps) {
+        // select the step whose knob values are edited (again: off);
+        // Shift: clear its locks
+        auto &seq = sequence();
+        int step = stepOffset() + key.step();
+        if (step < seq.gen().steps) {
+            if (key.shiftModifier()) {
+                seq.clearLocks(step);
+                showMessage("LOCKS CLEARED");
+            } else {
+                _ccListModel.setLockStep(_ccListModel.lockStep() == step ? -1 : step);
+            }
+        }
+        event.consume();
+        return;
+    }
+    // Shift + Left/Right: the 16 steps shown on the step keys
+    if ((key.isLeft() || key.isRight()) && key.shiftModifier() && _ccListModel.section() == GenCcListModel::Steps) {
+        _stepPage = clamp(_stepPage + (key.isRight() ? 1 : -1), 0, stepPageCount() - 1);
         event.consume();
         return;
     }
@@ -117,12 +180,26 @@ void GenSequencePage::ccKeyPress(KeyPressEvent &event) {
     if (!event.consumed()) {
         ListPage::keyPress(event);
         // Left/Right edit values as well
-        int knob = _ccListModel.takeTouchedKnob();
-        if (knob >= 0) {
-            if (auto engine = genEngine()) {
-                engine->touchKnob(knob);
-            }
+        ccEditDone();
+    }
+}
+
+// a knob value changed: the engine sends it now; messages of lock edits
+void GenSequencePage::ccEditDone() {
+    int knob = _ccListModel.takeTouchedKnob();
+    if (knob >= 0) {
+        if (auto engine = genEngine()) {
+            engine->touchKnob(knob);
         }
+    }
+    if (_ccListModel.takeNeedStep()) {
+        showMessage("SELECT A STEP FIRST");
+    }
+    auto result = _ccListModel.takeEditResult();
+    if (result == GenSequence::EditResult::OtherLocks) {
+        showMessage("STEPS HAVE NOTE LOCKS: SHIFT+STEP CLEARS");
+    } else if (result == GenSequence::EditResult::PoolFull) {
+        showMessage("NO ROOM FOR MORE LOCKS");
     }
 }
 
@@ -181,7 +258,10 @@ void GenSequencePage::updateLeds(Leds &leds) {
         return;
     }
 
-    const auto &gen = sequence().gen();
+    // routed Pulses / Rotate change the pulses shown
+    gen_track_t gen = sequence().gen();
+    _project.selectedTrack().genTrack().applyRouting(gen);
+    gen_track_sanitize(&gen);
     _stepPage = std::min(_stepPage, stepPageCount() - 1);
 
     // the playhead only if the engine plays the pattern shown
@@ -292,6 +372,12 @@ void GenSequencePage::keyPress(KeyPressEvent &event) {
         if (key.shiftModifier()) {
             section += GenSequenceListModel::FirstShiftSection;
             if (section >= GenSequenceListModel::SectionCount) {
+                // Shift + F4 / F5: actions
+                if (key.function() == 3) {
+                    jump();
+                } else if (key.function() == 4) {
+                    newProbPhase();
+                }
                 event.consume();
                 return;
             }
@@ -327,28 +413,54 @@ void GenSequencePage::encoder(EncoderEvent &event) {
     syncListModel();
     ListPage::encoder(event);
     if (_ccMode) {
-        // a knob value changed: the engine sends it now
-        int knob = _ccListModel.takeTouchedKnob();
-        if (knob >= 0) {
-            if (auto engine = genEngine()) {
-                engine->touchKnob(knob);
-            }
-        }
+        ccEditDone();
         return;
     }
     showEditResult();
 }
 
 void GenSequencePage::showEditResult() {
-    switch (_listModel.takeEditResult()) {
+    showResult(_listModel.takeEditResult(), _listModel.target().cycle >= 0);
+}
+
+void GenSequencePage::showResult(GenSequence::EditResult result, bool cycle) {
+    switch (result) {
     case GenSequence::EditResult::PoolFull:
-        showMessage(_listModel.target().cycle >= 0 ? "NO ROOM FOR MORE CYCLE VALUES" : "NO ROOM FOR MORE LOCKS");
+        showMessage(cycle ? "NO ROOM FOR MORE CYCLE VALUES" : "NO ROOM FOR MORE LOCKS");
         break;
     case GenSequence::EditResult::NotLockable:
         showMessage("CAN'T BE LOCKED TO A STEP");
         break;
+    case GenSequence::EditResult::OtherLocks:
+        showMessage("STEPS HAVE CC LOCKS: CLEAR THEM");
+        break;
     case GenSequence::EditResult::Ok:
         break;
+    }
+}
+
+// random start: the next step is a random one, the length counts from there
+void GenSequencePage::jump() {
+    if (auto engine = genEngine()) {
+        engine->jump(uint16_t(os::ticks() * 2654435761u >> 16));
+        showMessage("RANDOM START");
+    }
+}
+
+// a new probability phase (other notes are silenced), in the edit target
+void GenSequencePage::newProbPhase() {
+    auto target = _listModel.target();
+    auto &seq = sequence();
+    int phase = seq.paramIn(GEN_P_PROB_PHASE, target);
+    int next = int(os::ticks() * 2654435761u >> 24);
+    if (next == phase) {
+        next = (next + 1) & 0xff;
+    }
+    auto result = seq.setParamIn(GEN_P_PROB_PHASE, next, target);
+    if (result == GenSequence::EditResult::Ok) {
+        showMessage("NEW PROBABILITY PHASE");
+    } else {
+        showResult(result, target.cycle >= 0);
     }
 }
 

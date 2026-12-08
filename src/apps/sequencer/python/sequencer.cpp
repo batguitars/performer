@@ -52,6 +52,10 @@ void register_sequencer(py::module &m) {
             auto &trackEngine = engine.trackEngine(trackIndex);
             return trackEngine.trackMode() == Track::TrackMode::Gen ? trackEngine.as<GenTrackEngine>().currentStep() : -1;
         }, "trackIndex"_a)
+        .def("genCcStep", [] (Engine &engine, int trackIndex) -> int {
+            auto &trackEngine = engine.trackEngine(trackIndex);
+            return trackEngine.trackMode() == Track::TrackMode::Gen ? trackEngine.as<GenTrackEngine>().ccStep() : -1;
+        }, "trackIndex"_a)
     ;
 
     // ------------------------------------------------------------------------

@@ -54,6 +54,12 @@ public:
     void sendPresets() { _sendPresets = 1; }
     // CC: value of a knob now (0..127)
     int knobOutput(int knob) const { return _ccOut[knob]; }
+    // CC: step of the step locks playing now (-1: not started)
+    int ccStep() const { return _started && _sequence ? gen_cc_step(&_sequence->gen(), _ccTick) : -1; }
+
+    // random start: the next step is a random one, the repeats stop (UI
+    // task; done in tick())
+    void jump(uint16_t seed) { _jumpSeed = seed | 0x10000u; }
 
     // notes started since the reset (for tests)
     uint32_t noteCount() const { return _noteCount; }
@@ -119,6 +125,7 @@ private:
     std::array<uint8_t, GEN_CC_KNOBS> _ccOut{};
     std::array<volatile uint8_t, GEN_CC_KNOBS> _touchKnob{};
     volatile uint8_t _sendPresets = 0;
+    volatile uint32_t _jumpSeed = 0;            // 0: no jump requested
 
     static constexpr int QueueSize = 64;
     SortedQueue<Event, QueueSize, EventCompare> _queue;

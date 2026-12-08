@@ -409,6 +409,15 @@ void register_project(py::module &m) {
         .def("setRandomAmount", &GenTrack::setRandomAmount, "target"_a, "amount"_a)
         .def_property("randomEvolution", &GenTrack::randomEvolution, &GenTrack::setRandomEvolution)
         .def("newRandomValues", &GenTrack::newRandomValues, "seed"_a)
+        .def("randomLocked", &GenTrack::randomLocked, "target"_a)
+        .def("setRandomLocked", &GenTrack::setRandomLocked, "target"_a, "lock"_a)
+        .def("randomValues", [] (GenTrack &t, int target) {
+            py::list result;
+            for (int i = 0; i < GEN_LANE_STEPS; ++i) {
+                result.append(int(gen_random_value(&t.random(), target, i)));
+            }
+            return result;
+        }, "target"_a)
         .def_property_readonly("midiOutputChannel", [] (GenTrack &t) { return t.midiOutput().channel(); })
         .def("setMidiOutput", [] (GenTrack &t, bool enabled, int channel) {
             t.setMidiOutput(enabled, Types::MidiPort::Midi, channel);
@@ -470,6 +479,16 @@ void register_project(py::module &m) {
             GenSequence::EditTarget t; t.step = step; return int(s.setParamIn(id, value, t));
         }, "step"_a, "id"_a, "value"_a)
         .def("lockCount", &GenSequence::lockCount, "step"_a)
+        .def_property("length", &GenSequence::length, &GenSequence::setLength)
+        // CC step locks: the value, -1 if none; set returns 0 ok, 1 pool
+        // full, 3 other locks
+        .def("ccLock", [] (GenSequence &s, int step, int knob) {
+            int value;
+            return s.ccLock(step, knob, value) ? value : -1;
+        }, "step"_a, "knob"_a)
+        .def("setCcLock", [] (GenSequence &s, int step, int knob, int value) {
+            return int(s.setCcLock(step, knob, value));
+        }, "step"_a, "knob"_a, "value"_a)
         .def("retrig", &GenSequence::retrig, "step"_a)
         .def("setRetrig", &GenSequence::setRetrig, "step"_a, "on"_a)
         .def("isPulse", [] (GenSequence &s, int step) { return gen_is_pulse(&s.gen(), step) != 0; }, "step"_a)

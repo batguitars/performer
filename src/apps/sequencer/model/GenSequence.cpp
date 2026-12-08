@@ -100,6 +100,9 @@ GenSequence::EditResult GenSequence::setParamIn(int id, int value, EditTarget ta
     if (result == -2) {
         return EditResult::NotLockable;
     }
+    if (result == -3) {
+        return EditResult::OtherLocks;
+    }
     return result < 0 ? EditResult::PoolFull : EditResult::Ok;
 }
 

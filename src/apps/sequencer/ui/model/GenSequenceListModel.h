@@ -162,6 +162,20 @@ public:
         case Kind::Rate:
             GenSequence::printValueOf(sequence().gen(), GEN_P_DIVISION, _track->randomRate(), str);
             break;
+        case Kind::LaneLock:
+            str(_track->randomLocked(_lane) ? "On" : "Off");
+            break;
+        case Kind::Length: {
+            char name[6];
+            gen_length_name(sequence().length(), name);
+            str(name);
+            if (sequence().length() > 4) {
+                str(sequence().length() == 5 ? " bar" : " bars");
+            } else if (sequence().length() > 0) {
+                str(" bar");
+            }
+            break;
+        }
         }
     }
 
@@ -227,6 +241,13 @@ public:
         case Kind::Rate:
             _track->setRandomRate(_track->randomRate() + value);
             break;
+        case Kind::LaneLock:
+            _track->setRandomLocked(_lane, value > 0);
+            break;
+        case Kind::Length:
+            // the same in all cycles and steps: the pattern's own value
+            seq.setLength(seq.length() + value * (shift ? 4 : 1));
+            break;
         }
     }
 
@@ -250,6 +271,8 @@ private:
         Slew,
         Evolution,
         Rate,
+        LaneLock,
+        Length,
     };
 
     struct Item {
@@ -371,6 +394,7 @@ private:
                 S("Cycles", Cycles),
                 S("Edit Cycle", CycleEdit),
                 S("Step Keys", CycleAction),
+                S("Length", Length),
                 { nullptr }
             },
             {   // Random
@@ -380,6 +404,7 @@ private:
                 S("Slew", Slew),
                 S("Evolution", Evolution),
                 S("Rate", Rate),
+                S("Lock", LaneLock),
                 { nullptr }
             },
         };

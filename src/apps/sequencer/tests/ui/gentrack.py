@@ -551,6 +551,165 @@ class GenTrackTest(tf.UiTest):
         c.press("step16").wait(100)
         self.assertEqual(self.ccMessages(), [(74, 33)])
 
+    # ---- length, random start, probability phase, lane lock, routed LEDs,
+    # CC step locks ----
+
+    def paramId(self, name):
+        for i in range(GenSequence.paramCount()):
+            if GenSequence.paramName(i) == name:
+                return i
+        self.fail("no parameter " + name)
+
+    def stepTrace(self, ms):
+        """plays ms, returns the steps played (each change once)"""
+        engine = self.env.sequencer.engine
+        steps = []
+        for _ in range(ms // 5):
+            self.controller.wait(5)
+            step = engine.genCurrentStep(0)
+            if not steps or steps[-1] != step:
+                steps.append(step)
+        return steps
+
+    def test_ui_length(self):
+        seq = self.genTrack().genTrack.sequences[0]
+        seq.setParam(P_PULSES, 16)
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        self.shiftF(2)  # CYCLE, row Length (4th)
+        for _ in range(3):
+            c.right()
+        c.encoder().right().right().right().encoder().wait()
+        self.assertEqual(seq.length, 3)  # 1/4 bar = 4 steps of 1/16
+        c.press("play")
+        steps = self.stepTrace(2000)
+        c.press("play")
+        self.assertEqual(max(steps), 3, "steps 1-4 only")
+        self.assertGreaterEqual(steps.count(0), 3, "restarts")
+        seq.length = 99
+        self.assertEqual(seq.length, 68, "clamped: 64 bars")
+
+    def test_ui_jump(self):
+        # Shift + F4: the next step is a random one (3 tries: it may be the
+        # next step anyway)
+        seq = self.genTrack().genTrack.sequences[0]
+        seq.setParam(P_PULSES, 16)
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        c.press("play")
+        c.wait(300)
+        jumped = False
+        for _ in range(3):
+            before = self.stepTrace(20)[-1]
+            c.down("shift").wait(5).press("f4").up("shift")
+            steps = [before] + self.stepTrace(400)
+            if any(b != (a + 1) % 16 for a, b in zip(steps, steps[1:]) if a != b):
+                jumped = True
+                break
+        c.press("play")
+        self.assertTrue(jumped, "a step out of order after JUMP")
+
+    def test_ui_new_prob_phase(self):
+        seq = self.genTrack().genTrack.sequences[0]
+        phase = self.paramId("Phase")
+        seq.setParam(phase, 7)
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        c.down("shift").wait(10).press("f5").up("shift").wait(50)
+        self.assertNotEqual(seq.param(phase), 7)
+        # in a cycle slot: the slot's own value
+        before = seq.param(phase)
+        self.shiftF(2)
+        c.press("step2").wait()  # edit slot 2
+        c.down("shift").wait(10).press("f5").up("shift").wait(50)
+        self.assertEqual(seq.param(phase), before, "pattern value kept")
+        self.assertNotEqual(seq.cycleParam(1, phase), before)
+
+    def test_ui_lane_lock(self):
+        gen = self.genTrack().genTrack
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        self.shiftF(3)  # RANDOM
+        c.press("step1").wait()  # lane Steps, row Lock (7th)
+        for _ in range(6):
+            c.right()
+        c.encoder().right().encoder().wait()
+        self.assertTrue(gen.randomLocked(0))
+        self.assertFalse(gen.randomLocked(1))
+        steps, pulses = gen.randomValues(0), gen.randomValues(1)
+        c.press("step16").wait()  # new values: not for the locked lane
+        self.assertEqual(gen.randomValues(0), steps)
+        self.assertNotEqual(gen.randomValues(1), pulses)
+        c.encoder().left().encoder().wait()
+        self.assertFalse(gen.randomLocked(0))
+
+    def test_routed_pulse_leds(self):
+        # routed Pulses: the step LEDs show the routed pulses
+        seq = self.genTrack().genTrack.sequences[0]
+        seq.setParam(P_PULSES, 2)
+        p = self.env.sequencer.model.project
+        route = p.routing.routes[0]
+        route.target = sequencer.Routing.Target.GenPulses
+        route.tracks = 1
+        route.source = sequencer.Routing.Source.CvIn1
+        route.min = 0.125  # 8 of 0..64
+        route.max = 0.125
+        c = self.controller
+        c.selectPage("sequence").wait(200)
+        greens = sum(self.stepLed(i)[1] for i in range(16))
+        route.target = getattr(sequencer.Routing.Target, "None")
+        c.wait(50)
+        self.assertEqual(greens, 8)
+
+    def test_cc_step_locks(self):
+        # Shift + F1: STEPS; 4 steps; step key 3 selects step 3, Knob 1 +16
+        # locks CC70 to 80 there (the knob is 64): played 80 on step 3, 64
+        # on step 4; Shift + step key 3 clears the step
+        gen = self.ccTrack()
+        seq = gen.sequences[0]
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        self.shiftF(1)
+        c.encoder()
+        for _ in range(12):
+            c.left()
+        c.encoder().wait()
+        self.assertEqual(seq.param(P_STEPS), 4)
+        c.press("step3").wait()
+        for _ in range(3):
+            c.right()  # Knob 1
+        c.encoder()
+        for _ in range(16):
+            c.right()
+        c.encoder().wait(50)
+        self.assertEqual(seq.ccLock(2, 0), 80)
+        self.assertEqual(gen.knobValue(0), 64, "the knob's own value is kept")
+        self.assertTrue(self.stepLed(2)[0], "red: the step edited")
+        self.env.takeMidiOutput()
+        c.press("play")
+        c.wait(2000)
+        c.press("play")
+        c.wait(50)
+        values = [v for n, v in self.ccMessages() if n == 70]
+        self.assertGreaterEqual(values.count(80), 3)
+        self.assertGreaterEqual(values.count(64), 3)
+        self.assertTrue(all(a != b for a, b in zip(values, values[1:])), "80 and 64 alternate")
+        c.down("shift").wait(10).press("step3").up("shift").wait(50)
+        self.assertEqual(seq.ccLock(2, 0), -1)
+
+    def test_cc_lock_kinds(self):
+        # a pattern with note locks takes no CC locks (and the other way)
+        gen = self.ccTrack()
+        seq = gen.sequences[0]
+        self.assertEqual(seq.setLockParam(1, P_VELOCITY, 50), 0)
+        self.assertEqual(seq.setCcLock(2, 0, 80), 3)
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        c.down("shift").wait(10).press("f1").up("shift").wait(10)
+        c.down("shift").wait(10).press("step2").up("shift").wait(50)  # clears step 2
+        self.assertEqual(seq.setCcLock(2, 0, 80), 0)
+        self.assertEqual(seq.setLockParam(1, P_VELOCITY, 50), 3)
+
     def fxTrack(self, hold=False):
         gen = self.genTrack().genTrack
         gen.kind = sequencer.GenTrack.Kind.FX
