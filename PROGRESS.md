@@ -261,7 +261,7 @@ Polyphony, track settings, sectioned sequence page and routing targets.
 
 - P5: hardware test (UPDATE.DAT), CPU load with 8 Gen tracks, MIDI timing.
 
-## 2026-12-08: Gen tracks, review fixes
+## 2026-12-08: Gen tracks, review fixes (commit 86e999d)
 
 ### Done
 
