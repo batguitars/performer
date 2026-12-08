@@ -18,6 +18,14 @@ public:
     //----------------------------------------
 
     const gen_track_t &gen() const { return _gen; }
+
+    // toggles the pulse on a step (0..steps-1) as played: removes a
+    // Euclidean or added pulse, or adds one
+    void toggleStep(int step) {
+        if (step >= 0 && step < _gen.steps) {
+            gen_toggle_step(&_gen, step);
+        }
+    }
     void setGen(const gen_track_t &gen) {
         _gen = gen;
         gen_track_sanitize(&_gen);

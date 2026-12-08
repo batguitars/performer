@@ -108,7 +108,7 @@ also used by the MIDIbox SEQ V4+ fork). Plan: `~/T1_algorithmic_tracks_plan.md`.
 - The sanitized copy is made every generator tick; measure the CPU load on
   hardware (P5).
 
-## 2026-12-07: Gen tracks, phase P2 (branch `feature/gen-track`)
+## 2026-12-07: Gen tracks, phase P2 (branch `feature/gen-track`, commit ec87733)
 
 Polyphony, track settings, sectioned sequence page and routing targets.
 
@@ -160,3 +160,26 @@ Polyphony, track settings, sectioned sequence page and routing targets.
 - Not yet checked on hardware: MIDI timing with 8 voices, CPU of the
   per-tick sanitize.
 - P3: cycles, locks, random lanes UI; P4: CC/FX kinds, docs, CHANGELOG.
+
+## 2026-12-08: Gen tracks manual
+
+- `doc/GenTracks.md`: user manual for Gen tracks (P2 state): creating a Gen
+  track, Track page (voices, signals, MIDI out), output numbering, the five
+  Sequence page sections, routing targets, open items. To be updated with
+  each phase.
+- The SEQ V4+ has its own page: `apps/sequencers/midibox_seq_v4/doc/gen_tracks_manual.txt`
+  in ~/mios32.
+
+## 2026-12-08: Gen tracks, step keys
+
+- Gen Sequence page: the step LEDs show the pulses (green) and the playhead
+  (red, only for the pattern playing); step keys toggle pulses
+  (`GenSequence::toggleStep()` -> `gen_toggle_step()`, as on the SEQ);
+  Shift + Left/Right moves the 16-step window for tracks over 16 steps
+  (shown on the section LEDs like note tracks). Shift + Left/Right in list
+  edit mode no longer makes large steps there (Shift + encoder still does).
+- testsim: `Environment.led(index)`; bindings `GenSequence.toggleStep/isPulse`.
+- Tests: 4 new (pulse LEDs, step keys, step window, playhead). UI tests
+  20/20 (two runs), unit tests 8/8.
+- STM32: text 362,120 (+800), CCM 47,080; GCC 14 bin 371,428.
+- Manual `doc/GenTracks.md`: section "Step keys".

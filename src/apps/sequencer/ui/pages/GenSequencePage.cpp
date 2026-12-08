@@ -3,6 +3,9 @@
 #include "Pages.h"
 
 #include "ui/LedPainter.h"
+#include "ui/MatrixMap.h"
+
+#include "engine/GenTrackEngine.h"
 #include "ui/painters/WindowPainter.h"
 
 #include "core/utils/StringBuilder.h"
@@ -51,8 +54,37 @@ void GenSequencePage::draw(Canvas &canvas) {
     ListPage::draw(canvas);
 }
 
+int GenSequencePage::stepPageCount() {
+    return (sequence().gen().steps + StepCount - 1) / StepCount;
+}
+
 void GenSequencePage::updateLeds(Leds &leds) {
     ListPage::updateLeds(leds);
+
+    const auto &gen = sequence().gen();
+    _stepPage = std::min(_stepPage, stepPageCount() - 1);
+
+    // the playhead only if the engine plays the pattern shown
+    int currentStep = -1;
+    const auto &trackEngine = _engine.selectedTrackEngine();
+    if (trackEngine.trackMode() == Track::TrackMode::Gen) {
+        const auto &genEngine = trackEngine.as<GenTrackEngine>();
+        if (&genEngine.sequence() == &sequence()) {
+            currentStep = genEngine.currentStep();
+        }
+    }
+
+    for (int i = 0; i < StepCount; ++i) {
+        int step = stepOffset() + i;
+        bool inside = step < gen.steps;
+        bool red = inside && step == currentStep;
+        bool green = inside && !red && gen_is_pulse(&gen, step);
+        leds.set(MatrixMap::fromStep(i), red, green);
+    }
+
+    if (stepPageCount() > 1) {
+        LedPainter::drawSelectedSequenceSection(leds, _stepPage);
+    }
 }
 
 void GenSequencePage::setSection(int section) {
@@ -77,6 +109,21 @@ void GenSequencePage::keyPress(KeyPressEvent &event) {
 
     if (key.isFunction()) {
         setSection(key.function());
+        event.consume();
+        return;
+    }
+
+    // step keys: toggle the pulse (removes a Euclidean or added pulse, or
+    // adds one)
+    if (key.isStep() && !key.shiftModifier()) {
+        sequence().toggleStep(stepOffset() + key.step());
+        event.consume();
+        return;
+    }
+
+    // Shift + Left/Right: the 16 steps shown on the step keys
+    if ((key.isLeft() || key.isRight()) && key.shiftModifier()) {
+        _stepPage = clamp(_stepPage + (key.isRight() ? 1 : -1), 0, stepPageCount() - 1);
         event.consume();
         return;
     }

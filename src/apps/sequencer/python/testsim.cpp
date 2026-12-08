@@ -4,6 +4,7 @@
 #include <pybind11/pybind11.h>
 
 #include <vector>
+#include <array>
 
 namespace py = pybind11;
 
@@ -11,8 +12,16 @@ void register_core(py::module &m);
 void register_simulator(py::module &m);
 void register_sequencer(py::module &m);
 
-// records the MIDI output of the target (for tests)
+// records the MIDI output and the LEDs of the target (for tests)
 struct MidiRecorder : public sim::TargetOutputHandler {
+    void writeLed(int index, bool red, bool green) override {
+        if (index >= 0 && index < int(leds.size())) {
+            leds[index] = (red ? 1 : 0) | (green ? 2 : 0);
+        }
+    }
+
+    std::array<uint8_t, 64> leds{};
+
     struct Message {
         int port;
         int status;
@@ -77,6 +86,11 @@ PYBIND11_MODULE(testsim, m) {
         .def_property_readonly("sequencer", [] (Environment &env) {
             return env.sequencer.get();
         })
+        // LED state: (red, green)
+        .def("led", [] (Environment &env, int index) {
+            int v = (index >= 0 && index < 64) ? env.midiRecorder.leds[index] : 0;
+            return py::make_tuple(bool(v & 1), bool(v & 2));
+        }, py::arg("index"))
         // MIDI messages sent since the last call: [(port, status, data0, data1)]
         .def("takeMidiOutput", [] (Environment &env) {
             py::list result;

@@ -425,6 +425,8 @@ void register_project(py::module &m) {
         .def_static("paramName", &GenSequence::paramName, "id"_a)
         .def("param", &GenSequence::param, "id"_a)
         .def("setParam", &GenSequence::setParam, "id"_a, "value"_a)
+        .def("toggleStep", &GenSequence::toggleStep, "step"_a)
+        .def("isPulse", [] (GenSequence &s, int step) { return gen_is_pulse(&s.gen(), step) != 0; }, "step"_a)
         .def("printParam", [] (const GenSequence &s, int id) {
             FixedStringBuilder<32> str;
             s.printParam(id, str);

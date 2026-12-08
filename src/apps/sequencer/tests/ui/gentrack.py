@@ -1,3 +1,4 @@
+from testframework.controller import buttonMap
 import testframework as tf
 from testsim import sequencer
 
@@ -266,3 +267,57 @@ class GenTrackTest(tf.UiTest):
         c.wait(50)
         self.assertEqual(seq.param(P_PULSES), 2, "pattern value unchanged")
         self.assertIn(edges, (8, 9), "routed: 8 pulses per 2 s")
+
+    def stepLed(self, step):
+        # step 0-15 -> (red, green)
+        return self.env.led(buttonMap["step%d" % (step + 1)])
+
+    def test_step_leds(self):
+        seq = self.genTrack().genTrack.sequences[0]
+        seq.setParam(P_PULSES, 4)  # steps 1, 5, 9, 13
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        greens = [self.stepLed(i)[1] for i in range(16)]
+        self.assertEqual([i for i in range(16) if greens[i]], [i for i in range(16) if seq.isPulse(i)])
+        self.assertEqual(sum(greens), 4)
+        # steps longer than the track stay dark
+        seq.setParam(P_STEPS, 8)
+        c.wait(100)
+        self.assertEqual(self.stepLed(12), (False, False))
+
+    def test_step_keys_toggle_pulses(self):
+        seq = self.genTrack().genTrack.sequences[0]
+        seq.setParam(P_PULSES, 0)
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        c.press("step3").press("step7").wait(100)
+        self.assertEqual([i for i in range(16) if seq.isPulse(i)], [2, 6])
+        self.assertTrue(self.stepLed(2)[1])
+        c.press("step3").wait(100)
+        self.assertEqual([i for i in range(16) if seq.isPulse(i)], [6])
+        self.assertFalse(self.stepLed(2)[1])
+
+    def test_step_page(self):
+        seq = self.genTrack().genTrack.sequences[0]
+        seq.setParam(P_STEPS, 32)
+        seq.setParam(P_PULSES, 0)
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        c.down("shift").wait(10).press("next").up("shift").wait(10)
+        c.press("step1").wait(100)
+        self.assertTrue(seq.isPulse(16), "second page: step 17")
+        self.assertFalse(seq.isPulse(0))
+
+    def test_playhead_led(self):
+        seq = self.genTrack().genTrack.sequences[0]
+        seq.setParam(P_PULSES, 0)
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        c.press("play")
+        seen = set()
+        for _ in range(60):
+            c.wait(20)
+            seen |= set(i for i in range(16) if self.stepLed(i)[0])
+        c.press("play")
+        self.assertGreaterEqual(len(seen), 4, "the red playhead moves over the steps")
+
