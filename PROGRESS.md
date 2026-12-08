@@ -315,7 +315,7 @@ Polyphony, track settings, sectioned sequence page and routing targets.
   release-gcc14 build (.data + .bss unchanged).
 - Manual: ROUTE is off on CC tracks.
 
-## 2026-12-08: Gen Length, JUMP, lane lock, NEW PROB, CC step locks, routed LEDs (commit pending)
+## 2026-12-08: Gen Length, JUMP, lane lock, NEW PROB, CC step locks, routed LEDs (commit 646973a, libgen a5a8ec7)
 
 ### Done
 
