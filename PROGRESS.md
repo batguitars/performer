@@ -282,3 +282,22 @@ Polyphony, track settings, sectioned sequence page and routing targets.
 - Review checked and found fine: save/load layout and versions, routing
   target numbers, note queue (no lost note offs), voice stealing, mute,
   stop, UI edits while playing (libgen bounds and sanitizes what it plays).
+
+## 2026-12-08: libgen review fixes (libgen cfc2a23)
+
+### Done
+
+- libgen review fixes:
+  - Raising the note count by ID (gen_param_set GEN_P_NUM_PITCHES) left 0
+    in the new slots: the chord got C-1 and lost a note (60,0,0 played as
+    0,60). New slots now get the note left there by a smaller count, else
+    an octave above the highest (below the lowest near the top, else a
+    free note). Affects the Performer's Notes row; the SEQ toggles notes.
+  - The per-note random lanes (Vel., Pitch, Sus., Range, Acc., Tim.)
+    changed the pulse but not its repeats (repeat louder / other pitch
+    than its pulse). repeat_tick() now applies them too.
+  - libgen tests 5,240 checks (2 new tests, both fail on the old code),
+    ARM build clean. Manuals: Notes row, lanes change repeats.
+- Performer: UI tests 41/41 (release and ASan), unit tests 8/8; STM32
+  release .data 6,344 + .bss 101,200 (unchanged), .text 387,472;
+  release-gcc14 builds.

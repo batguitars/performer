@@ -139,7 +139,7 @@ steps. So does the pattern copy and paste of the Pattern page.
 
 | Row        | Range | Meaning |
 |------------|-------|---------|
-| Notes      | 1-8 | Number of notes in the note menu |
+| Notes      | 1-8 | Number of notes in the note menu. A new note starts an octave above the highest one (below the lowest near the top); notes removed by a smaller count come back |
 | Note 1-8   | MIDI notes | The note menu. Unused notes show `-`. All notes play together on each pulse (a chord) unless Play = Mono |
 | Scale      | Chrom, Major, Minor, Penta, Hiraj, Iwato, Tetra, User | |
 | Root       | C..B | |
@@ -263,6 +263,9 @@ What the lanes do, by sign of the Amount:
 | Range | ±7 scale steps (per rate), all notes of a pulse equally | ±7 scale steps (per rate), each note on its own |
 | Acc. | velocity ±64, all notes of a pulse equally | velocity ±64, each note on its own |
 | Tim. | later notes (up to 1/32), all notes of a pulse equally | later notes (up to 1/32), each note on its own |
+
+The note lanes (Vel., Pitch, Sus., Range, Acc., Tim.) change the repeats of
+a pulse as well, so the repeats sound like their pulse.
 
 ## CC tracks
 
