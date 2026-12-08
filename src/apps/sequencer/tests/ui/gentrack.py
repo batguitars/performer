@@ -446,7 +446,7 @@ class GenTrackTest(tf.UiTest):
             c.right()   # Sustain
         c.encoder().left().encoder().wait()
         self.assertTrue(seq.hasLock(5, P_SUSTAIN))
-        self.assertEqual(seq.lockParam(5, P_SUSTAIN), 49)
+        self.assertEqual(seq.lockParam(5, P_SUSTAIN), 24)  # default 25 - 1
         # Step Keys: Retrig
         self.shiftF(1)
         c.encoder().right().encoder().wait()
@@ -774,6 +774,7 @@ class GenTrackTest(tf.UiTest):
         c.press("step1").wait()
         self.assertEqual(seq.userScale, 0x0fff & ~(1 << 2), "the root stays")
         self.assertEqual(seq.pitches(), [62], "the note menu is not edited")
+        seq.setParam(P_SUSTAIN, 100)  # the gate is still on when read
         c.press("play")
         c.wait(300)
         note = self.env.sequencer.engine.genVoiceNote(0, 0)

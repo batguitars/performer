@@ -382,6 +382,19 @@ Polyphony, track settings, sectioned sequence page and routing targets.
   scale, hand pulses); P1.3 now in the RHYTHM section. Manual status
   updated; open item: random channel lane.
 
+## 2026-12-08: default Sustain 25 (libgen 3e67bcb)
+
+- New Gen tracks start with Sustain 25 (gate half a step) instead of 50:
+  at 50 and above a mono gate stays high from pulse to pulse, so the gate
+  jack gave no separate triggers. Saved tracks keep their value.
+- Manual: Sustain described as gate length (0 shortest, 25 half a step,
+  50 one step, 100 16 steps). Tests: user-scale test sets Sustain 100,
+  lock test expects 24. UI tests 56/56, unit tests 8/8.
+- STM32 builds: release UPDATE.DAT 415,936 B, SHA-256 ca818a0f58f5fe95...;
+  release-gcc14 409,908 B, bdd0df335324831e... The release build is flashed on the
+  hardware with the ST-Link (OpenOCD, application only from 0x08010000;
+  full flash backup in ~/performer_flash_backup).
+
 ### Open
 
 - [ ] Hardware test (checklist above), then PRs into master.

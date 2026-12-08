@@ -142,7 +142,7 @@ steps. So does the pattern copy and paste of the Pattern page.
 | Rotate   | 0..Steps-1 | Shifts the pulses |
 | Division | 1/1..1/64, 1/3..1/48, Free | Step length |
 | Velocity | 1-127 | |
-| Sustain  | 0-100 | Note length in % of the step |
+| Sustain  | 0-100 | Gate length: 0 = shortest, 25 = half a step (default), 50 = one step, 100 = 16 steps. From about 50 up, mono notes overlap the next pulse, so the gate jack stays high |
 | Free Div. | 1-384 ticks | Step length when Division = Free, in ticks of 1/96 quarter note (24 = 1/16; the note value is shown when it is one). In brackets while Division isn't Free. Shift + encoder: steps of 24. The same in all cycles and steps |
 
 ### F2 PITCH
