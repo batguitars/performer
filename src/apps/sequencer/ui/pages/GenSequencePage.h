@@ -42,6 +42,7 @@ private:
     void contextShow();
     void contextAction(int index);
     bool contextActionEnabled(int index) const;
+    Routing::Target routeTarget() const;
 
     GenSequence &sequence();
 

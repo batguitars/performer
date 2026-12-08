@@ -301,3 +301,16 @@ Polyphony, track settings, sectioned sequence page and routing targets.
 - Performer: UI tests 41/41 (release and ASan), unit tests 8/8; STM32
   release .data 6,344 + .bss 101,200 (unchanged), .text 387,472;
   release-gcc14 builds.
+
+## 2026-12-08: Gen UI review fixes
+
+### Done
+
+- CC tracks: the context menu took ROUTE from the note list with the CC
+  list's row (Knob 2 opened the Gen Pulses route; Knob 14 read past the
+  note list's table when it was in RANDOM). ROUTE now uses the list shown:
+  off for the CC knobs (`GenSequencePage::routeTarget()`).
+- Test `test_cc_context_route_off` (fails on the old code). UI tests 42/42
+  (two runs, release; ASan), unit tests 8/8; STM32 release and
+  release-gcc14 build (.data + .bss unchanged).
+- Manual: ROUTE is off on CC tracks.

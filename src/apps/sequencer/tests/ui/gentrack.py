@@ -526,6 +526,19 @@ class GenTrackTest(tf.UiTest):
         self.assertEqual(gen.knobValue(0), 67)  # default 64
         self.assertEqual(self.ccMessages(), [(70, 65), (70, 66), (70, 67)], "sent at once, while stopped")
 
+    def test_cc_context_route_off(self):
+        # CC knobs have no routing target: ROUTE (F5) must not open the route
+        # of the note list's row with the same number (Knob 2 = Pulses)
+        gen = self.ccTrack()
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        c.right().wait(50)  # Knob 2
+        c.down("shift").down("page").wait(50)
+        c.press("f5").wait(50)
+        c.up("page").up("shift").wait(100)
+        c.encoder().right().encoder().wait(100)  # still the knob page: knob 2 +1
+        self.assertEqual(gen.knobValue(1), 65, "knob edited (no route page opened)")
+
     def test_cc_preset_keys(self):
         gen = self.ccTrack()
         gen.setKnobValue(4, 33)

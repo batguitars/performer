@@ -321,7 +321,8 @@ Rows with a routing target show a route marker when routed. A routed value
 replaces the pattern's value at playback for the whole track (all
 patterns). The page shows the routed value, and the row can't be edited
 until the route is removed. To create a route, select the row and choose
-**ROUTE** in the context menu.
+**ROUTE** in the context menu. On CC tracks the knobs have no routing
+targets: ROUTE is off there.
 
 | Target          | Parameter   | Range |
 |-----------------|-------------|-------|

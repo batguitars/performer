@@ -452,11 +452,17 @@ void GenSequencePage::contextAction(int index) {
         }
         break;
     case ContextAction::Route:
-        _manager.pages().top.editRoute(_listModel.routingTarget(selectedRow()), _project.selectedTrackIndex());
+        _manager.pages().top.editRoute(routeTarget(), _project.selectedTrackIndex());
         break;
     case ContextAction::Last:
         break;
     }
+}
+
+// routing target of the row selected in the list shown (the CC knobs have
+// none; the selected row belongs to that list)
+Routing::Target GenSequencePage::routeTarget() const {
+    return _ccMode ? _ccListModel.routingTarget(selectedRow()) : _listModel.routingTarget(selectedRow());
 }
 
 bool GenSequencePage::contextActionEnabled(int index) const {
@@ -464,7 +470,7 @@ bool GenSequencePage::contextActionEnabled(int index) const {
     case ContextAction::Paste:
         return _model.clipBoard().canPasteGenSequence();
     case ContextAction::Route:
-        return _listModel.routingTarget(selectedRow()) != Routing::Target::None;
+        return routeTarget() != Routing::Target::None;
     default:
         return true;
     }
