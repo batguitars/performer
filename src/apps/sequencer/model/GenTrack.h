@@ -120,6 +120,24 @@ public:
         }
     }
 
+    // random lanes (track wide: all patterns; playback changes the values)
+
+    const gen_random_t &random() const { return _random; }
+          gen_random_t &random()       { return _random; }
+
+    int randomAmount(int target) const { return gen_random_amount(&_random, target); }
+    void setRandomAmount(int target, int amount) { gen_random_set_amount(&_random, target, amount); }
+    int randomPhase(int target) const { return _random.lane[target].phase; }
+    void setRandomPhase(int target, int phase) { _random.lane[target].phase = clamp(phase, 0, GEN_LANE_STEPS - 1); }
+    int randomSlew(int target) const { return _random.lane[target].slew; }
+    void setRandomSlew(int target, int slew) { _random.lane[target].slew = clamp(slew, 0, 100); }
+    int randomEvolution() const { return _random.evolution; }
+    void setRandomEvolution(int evolution) { _random.evolution = clamp(evolution, 0, 100); }
+    int randomRate() const { return _random.rate; }
+    // divisions as gen_track_t division, not Free
+    void setRandomRate(int rate) { _random.rate = clamp(rate, 0, GEN_DIV_FREE - 1); }
+    void newRandomValues(uint16_t seed) { gen_random_reseed(&_random, seed); }
+
     // sequences
 
     const GenSequenceArray &sequences() const { return _sequences; }
@@ -170,6 +188,7 @@ private:
     bool _midiOutputEnabled;
     MidiTargetConfig _midiOutput;
     std::array<int16_t, RoutedParamCount> _routed;
+    gen_random_t _random;
 
     GenSequenceArray _sequences;
 

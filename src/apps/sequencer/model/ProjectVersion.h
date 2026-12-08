@@ -96,6 +96,9 @@ enum ProjectVersion {
     // added GenTrack voices, voiceConfig and midiOutput
     Version33 = 33,
 
+    // added GenSequence cycles and locks, GenTrack random lanes
+    Version34 = 34,
+
     // automatically derive latest version
     Last,
     Latest = Last - 1,

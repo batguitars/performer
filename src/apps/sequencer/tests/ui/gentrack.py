@@ -10,6 +10,8 @@ P_STEPS = 0
 P_PULSES = 1
 P_DIVISION = 3
 P_FLAGS = 10
+P_SUSTAIN = 5
+R_VELOCITY = 4
 P_VELOCITY = 4
 P_NUM_PITCHES = 27
 P_PITCH0 = 28
@@ -320,4 +322,156 @@ class GenTrackTest(tf.UiTest):
             seen |= set(i for i in range(16) if self.stepLed(i)[0])
         c.press("play")
         self.assertGreaterEqual(len(seen), 4, "the red playhead moves over the steps")
+
+    # ---- P3: cycles, locks, retrigger, random lanes ----
+
+    def noteOns(self, ms):
+        """Plays for ms and returns the MIDI note ons [(note, velocity)]."""
+        c = self.controller
+        self.env.takeMidiOutput()
+        c.press("play")
+        c.wait(ms)
+        c.press("play")
+        c.wait(50)
+        return [(m[2], m[3]) for m in self.env.takeMidiOutput() if (m[1] & 0xf0) == 0x90 and m[3] > 0]
+
+    def midiTrack(self):
+        gen = self.genTrack().genTrack
+        gen.setMidiOutput(True, 0)
+        seq = gen.sequences[0]
+        seq.setParam(P_PULSES, 4)
+        seq.setParam(P_VELOCITY, 100)
+        return gen, seq
+
+    def test_cycles_play(self):
+        gen, seq = self.midiTrack()
+        seq.numCycles = 2
+        self.assertEqual(seq.setCycleParam(1, P_VELOCITY, 40), 0)
+        self.assertEqual(seq.cycleParam(1, P_VELOCITY), 40)
+        self.assertEqual(seq.param(P_VELOCITY), 100, "own value unchanged")
+        # loop 1 (2 s at 120 BPM): 100, loop 2: 40
+        vel = [v for _, v in self.noteOns(3900)]
+        self.assertEqual(vel[:4], [100] * 4)
+        self.assertEqual(vel[4:8], [40] * 4)
+
+    def test_cycles_follow(self):
+        gen, seq = self.midiTrack()
+        seq.setCycleParam(1, P_VELOCITY, 90)
+        seq.setParam(P_VELOCITY, 110)  # +10: the cycle value moves along
+        self.assertEqual(seq.cycleParam(1, P_VELOCITY), 100)
+
+    def test_cycle_mute(self):
+        gen, seq = self.midiTrack()
+        seq.numCycles = 2
+        seq.setCycleMuted(1, True)
+        self.assertEqual(len(self.noteOns(3900)), 4, "second loop muted")
+
+    def test_step_lock_plays(self):
+        gen, seq = self.midiTrack()
+        self.assertEqual(seq.setLockParam(4, P_VELOCITY, 30), 0)
+        self.assertEqual(seq.setLockParam(4, P_STEPS, 8), 2, "steps can't be locked")
+        vel = [v for _, v in self.noteOns(1900)]
+        self.assertEqual(vel[:4], [100, 30, 100, 100])
+
+    def test_random_velocity_lane(self):
+        gen, seq = self.midiTrack()
+        seq.setParam(P_PULSES, 16)
+        gen.setRandomAmount(R_VELOCITY, 100)
+        gen.newRandomValues(1234)
+        vel = set(v for _, v in self.noteOns(5900))
+        self.assertGreater(len(vel), 1, "velocities vary from loop to loop")
+
+    def test_save_load_p3(self):
+        track = self.genTrack()
+        gen = track.genTrack
+        seq = gen.sequences[0]
+        seq.numCycles = 3
+        seq.setCycleParam(2, P_VELOCITY, 50)
+        seq.setCycleMuted(1, True)
+        seq.setLockParam(5, P_SUSTAIN, 20)
+        seq.setRetrig(7, True)
+        gen.setRandomAmount(R_VELOCITY, -40)
+        data = track.writeBytes()
+        gen.clear()
+        self.assertTrue(track.readBytes(data))
+        seq = track.genTrack.sequences[0]
+        self.assertEqual(seq.numCycles, 3)
+        self.assertEqual(seq.cycleParam(2, P_VELOCITY), 50)
+        self.assertTrue(seq.cycleMuted(1))
+        self.assertEqual(seq.lockParam(5, P_SUSTAIN), 20)
+        self.assertTrue(seq.retrig(7))
+        self.assertEqual(track.genTrack.randomAmount(R_VELOCITY), -40)
+
+    def shiftF(self, n):
+        c = self.controller
+        c.down("shift").wait(10).press("f%d" % n).up("shift").wait(10)
+
+    def test_ui_cycle_edit(self):
+        seq = self.genTrack().genTrack.sequences[0]
+        seq.setParam(P_PULSES, 4)
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        self.shiftF(2)  # CYCLE
+        c.press("step2").wait()  # edit slot 2
+        c.press("f1").wait()     # RHYTHM, row Velocity (5th)
+        for _ in range(4):
+            c.right()
+        c.encoder().left().left().encoder().wait()
+        self.assertEqual(seq.cycleParam(1, P_VELOCITY), 98)
+        self.assertEqual(seq.param(P_VELOCITY), 100)
+        self.assertTrue(self.stepLed(0)[1], "green: rhythm keys show pulses again")
+
+    def test_ui_cycle_keys(self):
+        seq = self.genTrack().genTrack.sequences[0]
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        self.shiftF(2)
+        c.right().right().encoder().right().encoder().wait()  # Step Keys: Mute
+        c.press("step3").wait(100)
+        self.assertTrue(seq.cycleMuted(2))
+        self.assertEqual(self.stepLed(2), (False, False), "muted slot dark")
+        self.assertEqual(self.stepLed(1), (False, True))
+        self.assertEqual(self.stepLed(4), (False, False), "only 4 slots")
+
+    def test_ui_lock_and_retrig(self):
+        seq = self.genTrack().genTrack.sequences[0]
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        self.shiftF(1)  # STEPS, row Step Keys: Lock
+        c.encoder().right().encoder().wait()
+        c.press("step6").wait()
+        c.press("f1").wait()
+        for _ in range(5):
+            c.right()   # Sustain
+        c.encoder().left().encoder().wait()
+        self.assertTrue(seq.hasLock(5, P_SUSTAIN))
+        self.assertEqual(seq.lockParam(5, P_SUSTAIN), 49)
+        # Step Keys: Retrig
+        self.shiftF(1)
+        c.encoder().right().encoder().wait()
+        c.press("step8").wait(100)
+        self.assertTrue(seq.retrig(7))
+        self.assertTrue(self.stepLed(7)[1])
+
+    def test_ui_lock_not_lockable(self):
+        seq = self.genTrack().genTrack.sequences[0]
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        self.shiftF(1)
+        c.encoder().right().encoder().wait()
+        c.press("step2").wait()
+        c.press("f1").wait()
+        c.encoder().right().encoder().wait()  # Steps: not lockable
+        self.assertEqual(seq.param(P_STEPS), 16)
+        self.assertFalse(seq.hasLock(1, P_STEPS))
+
+    def test_ui_random(self):
+        gen = self.genTrack().genTrack
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        self.shiftF(3)  # RANDOM
+        c.press("step1").wait()  # lane Steps
+        c.right().encoder().right().right().right().encoder().wait()  # Amount +3
+        self.assertEqual(gen.randomAmount(0), 3)
+        self.assertEqual(self.stepLed(0), (True, True))
 

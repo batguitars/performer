@@ -37,6 +37,10 @@ public:
     const GenSequence &sequence() const { return *_sequence; }
     // step played last (-1: none yet)
     int currentStep() const { return _state.pos; }
+    // cycle slot playing now
+    int currentCycle() const { return gen_cycle_current(&_sequence->cycles(), &_state); }
+    // lane step playing now (0..15) of a random target
+    int randomPos(int target) const;
     // notes started since the reset (for tests)
     uint32_t noteCount() const { return _noteCount; }
     // MIDI note of a sounding voice, -1 if the voice is off (for tests)

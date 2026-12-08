@@ -8,8 +8,13 @@
 #include "model/GenTrack.h"
 
 // Gen sequence page: the generator parameters of the selected pattern in
-// five sections (F1-F5): Rhythm, Pitch, Voice, Repeat, Groove. The flags
-// parameter is shown as separate switches (mono, down, tail).
+// sections: F1-F5 Rhythm, Pitch, Voice, Repeat, Groove; Shift + F1-F3
+// Steps, Cycle, Random. The flags parameter is shown as separate switches
+// (mono, down, tail).
+//
+// Edit target: with a cycle slot or a lock step selected, the parameter rows
+// show and change the values of that slot / step ('*': the target has its
+// own value); else the pattern's own values.
 class GenSequenceListModel : public RoutableListModel {
 public:
     enum Section {
@@ -18,21 +23,73 @@ public:
         Voice,
         Repeat,
         Groove,
+        Steps,
+        Cycle,
+        Random,
         SectionCount
     };
 
+    static constexpr int FirstShiftSection = Steps;
+
     static const char *sectionName(int section) {
-        static const char *names[SectionCount] = { "RHYTHM", "PITCH", "VOICE", "REPEAT", "GROOVE" };
+        static const char *names[SectionCount] = { "RHYTHM", "PITCH", "VOICE", "REPEAT", "GROOVE", "STEPS", "CYCLE", "RANDOM" };
         return (section >= 0 && section < SectionCount) ? names[section] : "";
+    }
+
+    // what the step keys do (outside of the Cycle and Random sections)
+    enum class KeyMode : uint8_t { Pulse, Lock, Retrig, Clear, Last };
+    // what the step keys do with the cycle slots (Cycle section)
+    enum class CycleAction : uint8_t { Edit, Mute, Clear, Copy, Last };
+
+    static const char *keyModeName(KeyMode mode) {
+        static const char *names[] = { "Pulse", "Lock", "Retrig", "Clear" };
+        return names[int(mode)];
+    }
+
+    static const char *cycleActionName(CycleAction action) {
+        static const char *names[] = { "Edit", "Mute", "Clear", "Copy" };
+        return names[int(action)];
     }
 
     void setTrack(Project &project, GenTrack &track) {
         _project = &project;
         _track = &track;
+        // the target belongs to the sequence edited before
+        _target = GenSequence::EditTarget();
+        _copySource = -1;
     }
 
     int section() const { return _section; }
     void setSection(int section) { _section = clamp(section, 0, int(SectionCount) - 1); }
+
+    GenSequence::EditTarget target() const { return _target; }
+    void setCycleTarget(int slot) {
+        _target = GenSequence::EditTarget();
+        _target.cycle = slot;
+    }
+    void setStepTarget(int step) {
+        _target = GenSequence::EditTarget();
+        _target.step = step;
+    }
+
+    KeyMode keyMode() const { return _keyMode; }
+    void setKeyMode(KeyMode mode) { _keyMode = mode; }
+    CycleAction cycleAction() const { return _cycleAction; }
+    int copySource() const { return _copySource; }
+    void setCopySource(int slot) { _copySource = slot; }
+    int lane() const { return _lane; }
+    void setLane(int lane) { _lane = clamp(lane, 0, GEN_R_COUNT - 1); }
+
+    // result of the last edit (the page shows a message), then Ok again
+    GenSequence::EditResult takeEditResult() {
+        auto result = _editResult;
+        _editResult = GenSequence::EditResult::Ok;
+        return result;
+    }
+
+    GenSequence &sequence() const {
+        return _track->sequence(_project->selectedPatternIndex());
+    }
 
     virtual int rows() const override {
         int count = 0;
@@ -52,17 +109,52 @@ public:
             str(item.name);
             return;
         }
-        if (item.flag) {
-            bool on = sequence().param(GEN_P_FLAGS) & item.flag;
+        switch (item.kind) {
+        case Kind::Param:
+            printParam(item, str);
+            break;
+        case Kind::Flag: {
+            if (sequence().hasValueIn(GEN_P_FLAGS, _target)) {
+                str("*");
+            }
+            bool on = sequence().paramIn(GEN_P_FLAGS, _target) & item.flag;
             str(on ? item.on : item.off);
-            return;
+            break;
         }
-        auto target = GenTrack::routingTarget(item.param);
-        if (target != Routing::Target::None && _track->isRouted(target)) {
-            _track->printRouted(str, target);
-            sequence().printValue(item.param, _track->routedValue(item.param), str);
-        } else {
-            sequence().printParam(item.param, str);
+        case Kind::KeyMode:
+            str(keyModeName(_keyMode));
+            break;
+        case Kind::LockStep:
+            printTarget(_target.step, str);
+            break;
+        case Kind::Cycles:
+            str("%d", sequence().numCycles());
+            break;
+        case Kind::CycleEdit:
+            printTarget(_target.cycle, str);
+            break;
+        case Kind::CycleAction:
+            str(cycleActionName(_cycleAction));
+            break;
+        case Kind::Lane:
+            str(gen_random_name(_lane));
+            str(gen_random_is_cycle(_lane) ? " (loop)" : " (rate)");
+            break;
+        case Kind::Amount:
+            str("%+d", _track->randomAmount(_lane));
+            break;
+        case Kind::Phase:
+            str("%d", _track->randomPhase(_lane));
+            break;
+        case Kind::Slew:
+            str("%d%%", _track->randomSlew(_lane));
+            break;
+        case Kind::Evolution:
+            str("%d%%", _track->randomEvolution());
+            break;
+        case Kind::Rate:
+            GenSequence::printValueOf(sequence().gen(), GEN_P_DIVISION, _track->randomRate(), str);
+            break;
         }
     }
 
@@ -72,98 +164,213 @@ public:
         }
         const auto &item = items()[row];
         auto &seq = sequence();
-        if (item.flag) {
-            int flags = seq.param(GEN_P_FLAGS);
-            seq.setParam(GEN_P_FLAGS, value > 0 ? (flags | item.flag) : (flags & ~item.flag));
-            return;
+        switch (item.kind) {
+        case Kind::Param: {
+            auto target = GenTrack::routingTarget(item.param);
+            if (_target.own() && target != Routing::Target::None && _track->isRouted(target)) {
+                return; // the route sets the value
+            }
+            _editResult = seq.editParamIn(item.param, value, shift, _target);
+            break;
         }
-        auto target = GenTrack::routingTarget(item.param);
-        if (target != Routing::Target::None && _track->isRouted(target)) {
-            return; // the route sets the value
+        case Kind::Flag: {
+            int flags = seq.paramIn(GEN_P_FLAGS, _target);
+            flags = value > 0 ? (flags | item.flag) : (flags & ~item.flag);
+            _editResult = seq.setParamIn(GEN_P_FLAGS, flags, _target);
+            break;
         }
-        seq.editParam(item.param, value, shift);
+        case Kind::KeyMode:
+            _keyMode = ModelUtils::adjustedEnum(_keyMode, value);
+            break;
+        case Kind::LockStep:
+            setStepTarget(clamp(_target.step + value, -1, seq.gen().steps - 1));
+            break;
+        case Kind::Cycles:
+            seq.setNumCycles(seq.numCycles() + value);
+            if (_target.cycle >= seq.numCycles()) {
+                setCycleTarget(-1);
+            }
+            break;
+        case Kind::CycleEdit:
+            setCycleTarget(clamp(_target.cycle + value, -1, seq.numCycles() - 1));
+            break;
+        case Kind::CycleAction:
+            _cycleAction = ModelUtils::adjustedEnum(_cycleAction, value);
+            _copySource = -1;
+            break;
+        case Kind::Lane:
+            setLane(_lane + value);
+            break;
+        case Kind::Amount:
+            _track->setRandomAmount(_lane, clamp(_track->randomAmount(_lane) + value * (shift ? 10 : 1),
+                                                 -GEN_RANDOM_AMOUNT_MAX, GEN_RANDOM_AMOUNT_MAX));
+            break;
+        case Kind::Phase:
+            _track->setRandomPhase(_lane, _track->randomPhase(_lane) + value);
+            break;
+        case Kind::Slew:
+            _track->setRandomSlew(_lane, _track->randomSlew(_lane) + value * (shift ? 10 : 1));
+            break;
+        case Kind::Evolution:
+            _track->setRandomEvolution(_track->randomEvolution() + value * (shift ? 10 : 1));
+            break;
+        case Kind::Rate:
+            _track->setRandomRate(_track->randomRate() + value);
+            break;
+        }
     }
 
     virtual Routing::Target routingTarget(int row) const override {
         const auto &item = items()[row];
-        return item.flag ? Routing::Target::None : GenTrack::routingTarget(item.param);
+        return item.kind == Kind::Param ? GenTrack::routingTarget(item.param) : Routing::Target::None;
     }
 
 private:
+    enum class Kind : uint8_t {
+        Param,          // a gen_param_t
+        Flag,           // a bit of GEN_P_FLAGS
+        KeyMode,
+        LockStep,
+        Cycles,
+        CycleEdit,
+        CycleAction,
+        Lane,
+        Amount,
+        Phase,
+        Slew,
+        Evolution,
+        Rate,
+    };
+
     struct Item {
         const char *name;
-        uint8_t param;      // gen_param_t
-        uint8_t flag;       // != 0: a bit of GEN_P_FLAGS
+        Kind kind;
+        uint8_t param;      // Kind::Param, Kind::Flag: gen_param_t
+        uint8_t flag;       // Kind::Flag: the bit
         const char *off;
         const char *on;
     };
 
     static constexpr int MaxRows = 12;
 
+    static void printTarget(int index, StringBuilder &str) {
+        if (index < 0) {
+            str("Off");
+        } else {
+            str("%d", index + 1);
+        }
+    }
+
+    void printParam(const Item &item, StringBuilder &str) const {
+        const auto &seq = sequence();
+        auto target = GenTrack::routingTarget(item.param);
+        if (_target.own()) {
+            if (target != Routing::Target::None && _track->isRouted(target)) {
+                _track->printRouted(str, target);
+                seq.printValue(item.param, _track->routedValue(item.param), str);
+            } else {
+                seq.printParam(item.param, str);
+            }
+            return;
+        }
+        if (seq.hasValueIn(item.param, _target)) {
+            str("*");
+        }
+        seq.printParamIn(item.param, _target, str);
+    }
+
     const Item *items() const {
+        #define P(name, id) { name, Kind::Param, uint8_t(id) }
+        #define F(name, bit, off, on) { name, Kind::Flag, GEN_P_FLAGS, bit, off, on }
+        #define S(name, kind) { name, Kind::kind }
         static const Item sections[SectionCount][MaxRows + 1] = {
             {   // Rhythm
-                { "Steps",          GEN_P_STEPS },
-                { "Pulses",         GEN_P_PULSES },
-                { "Rotate",         GEN_P_ROTATE },
-                { "Division",       GEN_P_DIVISION },
-                { "Velocity",       GEN_P_VELOCITY },
-                { "Sustain",        GEN_P_SUSTAIN },
+                P("Steps", GEN_P_STEPS),
+                P("Pulses", GEN_P_PULSES),
+                P("Rotate", GEN_P_ROTATE),
+                P("Division", GEN_P_DIVISION),
+                P("Velocity", GEN_P_VELOCITY),
+                P("Sustain", GEN_P_SUSTAIN),
                 { nullptr }
             },
             {   // Pitch
-                { "Notes",          GEN_P_NUM_PITCHES },
-                { "Note 1",         GEN_P_PITCH0 + 0 },
-                { "Note 2",         GEN_P_PITCH0 + 1 },
-                { "Note 3",         GEN_P_PITCH0 + 2 },
-                { "Note 4",         GEN_P_PITCH0 + 3 },
-                { "Note 5",         GEN_P_PITCH0 + 4 },
-                { "Note 6",         GEN_P_PITCH0 + 5 },
-                { "Note 7",         GEN_P_PITCH0 + 6 },
-                { "Note 8",         GEN_P_PITCH0 + 7 },
-                { "Scale",          GEN_P_SCALE },
-                { "Root",           GEN_P_ROOT },
-                { "Transpose",      GEN_P_TRANSPOSE },
+                P("Notes", GEN_P_NUM_PITCHES),
+                P("Note 1", GEN_P_PITCH0 + 0),
+                P("Note 2", GEN_P_PITCH0 + 1),
+                P("Note 3", GEN_P_PITCH0 + 2),
+                P("Note 4", GEN_P_PITCH0 + 3),
+                P("Note 5", GEN_P_PITCH0 + 4),
+                P("Note 6", GEN_P_PITCH0 + 5),
+                P("Note 7", GEN_P_PITCH0 + 6),
+                P("Note 8", GEN_P_PITCH0 + 7),
+                P("Scale", GEN_P_SCALE),
+                P("Root", GEN_P_ROOT),
+                P("Transpose", GEN_P_TRANSPOSE),
                 { nullptr }
             },
             {   // Voice
-                { "Style",          GEN_P_STYLE },
-                { "Play",           GEN_P_FLAGS, GEN_FLAG_MONO, "Poly", "Mono" },
-                { "Direction",      GEN_P_FLAGS, GEN_FLAG_DOWN, "Up", "Down" },
-                { "Voicing",        GEN_P_VOICING },
-                { "Phrase",         GEN_P_PHRASE },
-                { "Range",          GEN_P_RANGE },
-                { "Phrase Bars",    GEN_P_PHRASE_BARS },
+                P("Style", GEN_P_STYLE),
+                F("Play", GEN_FLAG_MONO, "Poly", "Mono"),
+                F("Direction", GEN_FLAG_DOWN, "Up", "Down"),
+                P("Voicing", GEN_P_VOICING),
+                P("Phrase", GEN_P_PHRASE),
+                P("Range", GEN_P_RANGE),
+                P("Phrase Bars", GEN_P_PHRASE_BARS),
                 { nullptr }
             },
             {   // Repeat
-                { "Repeats",        GEN_P_REPEATS },
-                { "Time",           GEN_P_REP_DIVISION },
-                { "Ramp",           GEN_P_RAMP },
-                { "Pace",           GEN_P_PACE },
-                { "Overlap",        GEN_P_FLAGS, GEN_FLAG_TAIL, "Choke", "Tail" },
+                P("Repeats", GEN_P_REPEATS),
+                P("Time", GEN_P_REP_DIVISION),
+                P("Ramp", GEN_P_RAMP),
+                P("Pace", GEN_P_PACE),
+                F("Overlap", GEN_FLAG_TAIL, "Choke", "Tail"),
                 { nullptr }
             },
             {   // Groove
-                { "Groove",         GEN_P_GROOVE },
-                { "Accent",         GEN_P_ACCENT },
-                { "Groove Bars",    GEN_P_GROOVE_BARS },
-                { "Timing",         GEN_P_TIMING },
-                { "Timing Mult",    GEN_P_TIMING_MULT },
-                { "Delay",          GEN_P_DELAY },
-                { "Probability",    GEN_P_PROBABILITY },
-                { "Prob. Phase",    GEN_P_PROB_PHASE },
+                P("Groove", GEN_P_GROOVE),
+                P("Accent", GEN_P_ACCENT),
+                P("Groove Bars", GEN_P_GROOVE_BARS),
+                P("Timing", GEN_P_TIMING),
+                P("Timing Mult", GEN_P_TIMING_MULT),
+                P("Delay", GEN_P_DELAY),
+                P("Probability", GEN_P_PROBABILITY),
+                P("Prob. Phase", GEN_P_PROB_PHASE),
+                { nullptr }
+            },
+            {   // Steps
+                S("Step Keys", KeyMode),
+                S("Lock Step", LockStep),
+                { nullptr }
+            },
+            {   // Cycle
+                S("Cycles", Cycles),
+                S("Edit Cycle", CycleEdit),
+                S("Step Keys", CycleAction),
+                { nullptr }
+            },
+            {   // Random
+                S("Lane", Lane),
+                S("Amount", Amount),
+                S("Phase", Phase),
+                S("Slew", Slew),
+                S("Evolution", Evolution),
+                S("Rate", Rate),
                 { nullptr }
             },
         };
+        #undef P
+        #undef F
+        #undef S
         return sections[_section];
-    }
-
-    GenSequence &sequence() const {
-        return _track->sequence(_project->selectedPatternIndex());
     }
 
     Project *_project = nullptr;
     GenTrack *_track = nullptr;
     int _section = Rhythm;
+    GenSequence::EditTarget _target;
+    KeyMode _keyMode = KeyMode::Pulse;
+    CycleAction _cycleAction = CycleAction::Edit;
+    int8_t _copySource = -1;
+    uint8_t _lane = GEN_R_VELOCITY;
+    GenSequence::EditResult _editResult = GenSequence::EditResult::Ok;
 };

@@ -10,6 +10,8 @@
 
 #include "core/utils/StringBuilder.h"
 
+#include "os/os.h"
+
 enum class ContextAction {
     Init,
     Copy,
@@ -28,6 +30,12 @@ static const ContextMenuModel::Item contextMenuItems[] = {
 };
 
 static const char *functionNames[] = { "RHYTHM", "PITCH", "VOICE", "REPEAT", "GROOVE" };
+// with Shift
+static const char *shiftFunctionNames[] = { "STEPS", "CYCLE", "RANDOM", nullptr, nullptr };
+
+using KeyMode = GenSequenceListModel::KeyMode;
+using CycleAction = GenSequenceListModel::CycleAction;
+using Section = GenSequenceListModel::Section;
 
 GenSequencePage::GenSequencePage(PageManager &manager, PageContext &context) :
     ListPage(manager, context, _listModel)
@@ -48,8 +56,25 @@ GenSequence &GenSequencePage::sequence() {
 void GenSequencePage::draw(Canvas &canvas) {
     WindowPainter::clear(canvas);
     WindowPainter::drawHeader(canvas, _model, _engine, "SEQUENCE");
-    WindowPainter::drawActiveFunction(canvas, GenSequenceListModel::sectionName(_listModel.section()));
-    WindowPainter::drawFooter(canvas, functionNames, pageKeyState(), _listModel.section());
+
+    // section and edit target: "RHYTHM CY2" (cycle 2), "RHYTHM ST5" (locks of step 5)
+    FixedStringBuilder<16> active("%s", GenSequenceListModel::sectionName(_listModel.section()));
+    auto target = _listModel.target();
+    if (target.cycle >= 0) {
+        active(" CY%d", target.cycle + 1);
+    } else if (target.step >= 0) {
+        active(" ST%d", target.step + 1);
+    }
+    WindowPainter::drawActiveFunction(canvas, active);
+
+    bool shift = globalKeyState()[Key::Shift];
+    int section = _listModel.section();
+    int first = GenSequenceListModel::FirstShiftSection;
+    if (shift) {
+        WindowPainter::drawFooter(canvas, shiftFunctionNames, pageKeyState(), section >= first ? section - first : -1);
+    } else {
+        WindowPainter::drawFooter(canvas, functionNames, pageKeyState(), section < first ? section : -1);
+    }
 
     ListPage::draw(canvas);
 }
@@ -74,11 +99,65 @@ void GenSequencePage::updateLeds(Leds &leds) {
         }
     }
 
+    const auto &seq = sequence();
+    int section = _listModel.section();
+
+    if (section == Section::Cycle) {
+        // slots: green = plays, red = playing now, both = edited / copy
+        // source, dark = muted or not used
+        int currentCycle = -1;
+        if (currentStep >= 0) {
+            currentCycle = _engine.selectedTrackEngine().as<GenTrackEngine>().currentCycle();
+        }
+        for (int i = 0; i < StepCount; ++i) {
+            bool used = i < seq.numCycles();
+            bool selected = i == _listModel.target().cycle || i == _listModel.copySource();
+            bool red = used && (selected || i == currentCycle);
+            bool green = used && (selected || (!seq.cycleMuted(i) && i != currentCycle));
+            leds.set(MatrixMap::fromStep(i), red, green);
+        }
+        return;
+    }
+
+    if (section == Section::Random) {
+        // lanes: green = in use, red = selected; key 16: new values
+        const auto &track = _project.selectedTrack().genTrack();
+        for (int i = 0; i < StepCount; ++i) {
+            bool lane = i < GEN_R_COUNT;
+            bool red = lane && i == _listModel.lane();
+            bool green = lane && track.randomAmount(i) != 0;
+            leds.set(MatrixMap::fromStep(i), red, green);
+        }
+        return;
+    }
+
+    auto keyMode = _listModel.keyMode();
+    int lockStep = _listModel.target().step;
     for (int i = 0; i < StepCount; ++i) {
         int step = stepOffset() + i;
         bool inside = step < gen.steps;
-        bool red = inside && step == currentStep;
-        bool green = inside && !red && gen_is_pulse(&gen, step);
+        bool red = false;
+        bool green = false;
+        if (inside) {
+            switch (keyMode) {
+            case KeyMode::Pulse:
+                red = step == currentStep;
+                green = !red && gen_is_pulse(&gen, step);
+                break;
+            case KeyMode::Lock:
+            case KeyMode::Clear:
+                // steps with locks, the step edited
+                red = step == lockStep;
+                green = seq.lockCount(step) > 0 || step == lockStep;
+                break;
+            case KeyMode::Retrig:
+                red = step == currentStep;
+                green = !red && seq.retrig(step);
+                break;
+            case KeyMode::Last:
+                break;
+            }
+        }
         leds.set(MatrixMap::fromStep(i), red, green);
     }
 
@@ -108,15 +187,25 @@ void GenSequencePage::keyPress(KeyPressEvent &event) {
     }
 
     if (key.isFunction()) {
-        setSection(key.function());
+        int section = key.function();
+        if (key.shiftModifier()) {
+            section += GenSequenceListModel::FirstShiftSection;
+            if (section >= GenSequenceListModel::SectionCount) {
+                event.consume();
+                return;
+            }
+        }
+        setSection(section);
         event.consume();
         return;
     }
 
-    // step keys: toggle the pulse (removes a Euclidean or added pulse, or
-    // adds one)
     if (key.isStep() && !key.shiftModifier()) {
-        sequence().toggleStep(stepOffset() + key.step());
+        switch (_listModel.section()) {
+        case Section::Cycle:    cycleKey(key.step()); break;
+        case Section::Random:   randomKey(key.step()); break;
+        default:                stepKey(key.step()); break;
+        }
         event.consume();
         return;
     }
@@ -130,6 +219,95 @@ void GenSequencePage::keyPress(KeyPressEvent &event) {
 
     if (!event.consumed()) {
         ListPage::keyPress(event);
+    }
+}
+
+void GenSequencePage::encoder(EncoderEvent &event) {
+    ListPage::encoder(event);
+    showEditResult();
+}
+
+void GenSequencePage::showEditResult() {
+    switch (_listModel.takeEditResult()) {
+    case GenSequence::EditResult::PoolFull:
+        showMessage(_listModel.target().cycle >= 0 ? "NO ROOM FOR MORE CYCLE VALUES" : "NO ROOM FOR MORE LOCKS");
+        break;
+    case GenSequence::EditResult::NotLockable:
+        showMessage("CAN'T BE LOCKED TO A STEP");
+        break;
+    case GenSequence::EditResult::Ok:
+        break;
+    }
+}
+
+// step keys on the steps of the pattern, by the key mode
+void GenSequencePage::stepKey(int index) {
+    auto &seq = sequence();
+    int step = stepOffset() + index;
+    if (step >= seq.gen().steps) {
+        return;
+    }
+    switch (_listModel.keyMode()) {
+    case KeyMode::Pulse:
+        seq.toggleStep(step);
+        break;
+    case KeyMode::Lock:
+        // select the step whose locks are edited, again: back to the pattern
+        _listModel.setStepTarget(_listModel.target().step == step ? -1 : step);
+        break;
+    case KeyMode::Retrig:
+        seq.setRetrig(step, !seq.retrig(step));
+        break;
+    case KeyMode::Clear:
+        seq.clearLocks(step);
+        showMessage("LOCKS CLEARED");
+        break;
+    case KeyMode::Last:
+        break;
+    }
+}
+
+// step keys on the cycle slots
+void GenSequencePage::cycleKey(int slot) {
+    auto &seq = sequence();
+    if (slot >= seq.numCycles()) {
+        return;
+    }
+    switch (_listModel.cycleAction()) {
+    case CycleAction::Edit:
+        _listModel.setCycleTarget(_listModel.target().cycle == slot ? -1 : slot);
+        break;
+    case CycleAction::Mute:
+        seq.setCycleMuted(slot, !seq.cycleMuted(slot));
+        break;
+    case CycleAction::Clear:
+        seq.clearCycle(slot);
+        showMessage("CYCLE CLEARED");
+        break;
+    case CycleAction::Copy:
+        if (_listModel.copySource() < 0) {
+            _listModel.setCopySource(slot);
+        } else {
+            if (seq.copyCycle(_listModel.copySource(), slot)) {
+                showMessage("CYCLE COPIED");
+            } else {
+                showMessage("NO ROOM FOR MORE CYCLE VALUES");
+            }
+            _listModel.setCopySource(-1);
+        }
+        break;
+    case CycleAction::Last:
+        break;
+    }
+}
+
+// step keys on the random lanes; key 16: new values for all lanes
+void GenSequencePage::randomKey(int index) {
+    if (index < GEN_R_COUNT) {
+        _listModel.setLane(index);
+    } else if (index == StepCount - 1) {
+        _project.selectedTrack().genTrack().newRandomValues(uint16_t(os::ticks() * 2654435761u >> 16));
+        showMessage("NEW RANDOM VALUES");
     }
 }
 

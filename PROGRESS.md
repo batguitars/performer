@@ -183,3 +183,42 @@ Polyphony, track settings, sectioned sequence page and routing targets.
   20/20 (two runs), unit tests 8/8.
 - STM32: text 362,120 (+800), CCM 47,080; GCC 14 bin 371,428.
 - Manual `doc/GenTracks.md`: section "Step keys".
+
+## 2026-12-08: Gen tracks, phase P3 (cycles, step locks, retrigger, random lanes)
+
+### Done
+
+- Model: `GenSequence` holds libgen cycles (`gen_cycles_t`, 150 B) and step
+  locks (`gen_locks_t`, 204 B) per pattern; `GenTrack` holds the random
+  lanes (`gen_random_t`, 286 B) per track. Per pattern for all three would
+  make a Gen track ~12.1 KB (> NoteTrack 9,136 B: +3 KB on all 8 tracks,
+  ~24 KB RAM); this way the Gen track is ~7.6 KB, no RAM growth. Stored as
+  libgen byte blocks with a length byte (Version34); older versions load
+  with empty cycles/locks/lanes.
+- Edit target (`GenSequence::EditTarget`): edits go to a cycle slot
+  (`gen_cycle_store`), the locks of a step (`gen_lock_store`) or the own
+  values (then `gen_cycles_follow`/`gen_locks_follow`, relative edit).
+  Results: pool full, not lockable (page messages).
+- Engine: `gen_tick_work()` with a static `gen_work_t` (248 B) shared by
+  the tracks; cycles/locks of the playing pattern, random lanes of the
+  track. `currentCycle()`, `randomPos()`.
+- Sequence page: Shift + F1-F3 = STEPS (Step Keys mode Pulse/Lock/Retrig/
+  Clear, Lock Step), CYCLE (Cycles, Edit Cycle, Step Keys Edit/Mute/Clear/
+  Copy), RANDOM (Lane, Amount, Phase, Slew, Evolution, Rate). Header shows
+  the target ("RHYTHM CY2", "ST5"), '*' marks own values of the target.
+  Step keys/LEDs per section and mode; Random: keys 1-14 lanes, 16 new
+  values. Clipboard copies cycles and locks.
+- Tests: 11 new (cycles play/follow/mute, step lock plays, not lockable,
+  random velocity lane, save/load, UI cycle edit/keys, lock/retrig, random).
+  UI tests 31/31 (two runs), unit tests 8/8.
+- STM32: text 376,528 (+14.4 KB: full libgen playback), data+bss 107,364
+  (+312), CCM 47,092; GCC 14 bin 388,144. `GenTrackEngine::tick` 232 B
+  stack + `gen_tick_work` 152 B and callees.
+- Manual `doc/GenTracks.md`: edit target, step key modes, STEPS/CYCLE/
+  RANDOM sections, lane table (checked against gen.c), routing order.
+
+### Notes / open
+
+- Random lanes are per track (SEQ: per pattern).
+- A failing UI test makes the next test crash ("only one volume"): the
+  traceback keeps the simulator alive. Run single tests to see all failures.

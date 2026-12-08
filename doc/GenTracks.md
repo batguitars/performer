@@ -1,7 +1,7 @@
 # Gen tracks
 
-Status: first draft (2026-12-08), branch `feature/gen-track`, phase P2 plus
-step keys.
+Status: draft (2026-12-08), branch `feature/gen-track`, phase P3 (cycles,
+step locks, retrigger, random lanes).
 Simulator only, not yet tested on hardware. The open items are listed at
 the end.
 
@@ -12,9 +12,10 @@ follow every change. The generator is libgen (`src/libs/libgen`, MIT
 licence), which the MIDIbox SEQ V4+ fork uses as well. Both instruments
 play the same parameters the same way.
 
-Each pattern of a Gen track has its own set of generator parameters. The
-track settings (voices, outputs, MIDI) apply to all patterns. Everything is
-saved with the project (project version 33).
+Each pattern of a Gen track has its own generator parameters, cycles and
+step locks. The track settings (voices, outputs, MIDI) and the random lanes
+apply to all patterns. Everything is saved with the project (project
+version 34).
 
 ## Making a Gen track
 
@@ -62,23 +63,47 @@ released, including MIDI note-offs.
 ## Sequence page
 
 The Sequence page edits the generator parameters of the selected pattern.
-**F1-F5** select the section. Shift + encoder makes larger steps: octaves
-for notes and Transpose, steps of 10 for wide ranges.
+**F1-F5** select the sections RHYTHM, PITCH, VOICE, REPEAT and GROOVE;
+**Shift + F1-F3** select STEPS, CYCLE and RANDOM (the footer shows these
+names while Shift is held). Shift + encoder makes larger steps: octaves for
+notes and Transpose, steps of 10 for wide ranges.
+
+### Edit target
+
+Edits normally change the pattern's own values. With a cycle slot (CYCLE
+section) or a lock step (STEPS section) selected, the parameter rows show
+and change the values of that slot or step instead:
+
+- The header shows the target after the section name: `RHYTHM CY2` (cycle
+  slot 2), `RHYTHM ST5` (the locks of step 5).
+- A `*` before a value: the slot or step has its own value for it.
+- Selecting the same slot or step again (or Off) goes back to the pattern's
+  own values. Changing pattern or track does as well.
+
+An edit of the pattern's own value moves the cycle and lock values of that
+parameter by the same amount (e.g. Velocity 100 → 110 moves a cycle's 90 to
+100). Changed note menus stay as they are.
 
 ### Step keys
 
-The 16 step keys show and edit the rhythm of the pattern, in every section:
+What the 16 step keys do depends on the section:
 
-- **Green:** a pulse (Euclidean, or added by hand).
-- **Red:** the playhead, the step playing now. Only shown when the pattern
-  on the page is the one playing.
-- **Dark:** no pulse, or the step is beyond the track's Steps.
-- **Step key:** toggles the pulse on the step. It removes a Euclidean pulse
-  or one you added, or adds a pulse (or brings back a removed Euclidean
-  one). Changing Steps, Pulses or Rotate afterwards keeps these edits.
-- **Shift + Left/Right:** tracks over 16 steps show their steps in windows
-  of 16 (1-16, 17-32, 33-48, 49-64). Shift + Left/Right moves the window;
-  the Left/Right/Global LEDs show which one, as on note tracks.
+- **CYCLE section:** the cycle slots (see [CYCLE](#shift--f2-cycle)).
+- **RANDOM section:** the random lanes (see [RANDOM](#shift--f3-random)).
+- **All other sections:** the steps of the pattern, by the **Step Keys**
+  mode of the STEPS section:
+
+| Mode   | Step key | LEDs |
+|--------|----------|------|
+| Pulse  | Toggles the pulse: removes a Euclidean pulse or one you added, or adds a pulse (or brings back a removed Euclidean one). Changing Steps, Pulses or Rotate afterwards keeps these edits | Green: pulse. Red: playhead (only when the pattern on the page is playing) |
+| Lock   | Selects the step whose locks are edited; the same step again goes back to the pattern | Green: steps with locks. Yellow: the step edited |
+| Retrig | Toggles a retrigger step | Green: retrigger step. Red: playhead |
+| Clear  | Removes all locks of the step | Green: steps with locks |
+
+Steps beyond the track's Steps stay dark. Tracks over 16 steps show their
+steps in windows of 16 (1-16, 17-32, 33-48, 49-64): **Shift + Left/Right**
+moves the window, and the Left/Right/Global LEDs show which one, as on note
+tracks.
 
 The LEDs show the pattern's own Pulses and Rotate. If those are routed, the
 pulses that play can differ from the LEDs.
@@ -144,6 +169,88 @@ The context menu (Shift + Page) offers **INIT**, **COPY**, **PASTE**,
 
 The track's swing (Project page) applies on top.
 
+### Shift + F1 STEPS
+
+| Row       | Values | Meaning |
+|-----------|--------|---------|
+| Step Keys | Pulse, Lock, Retrig, Clear | What the step keys do (see [Step keys](#step-keys)) |
+| Lock Step | Off, 1-64 | The step whose locks are edited (also with the step keys in mode Lock) |
+
+**Step locks** are values that apply from a step until the next step,
+including the repeats that start on it. Up to 64 locks per pattern (all
+steps together). Lockable: Velocity, Sustain, Scale, Root, Transpose,
+Style, Play/Direction/Overlap, Voicing, Repeats, Time, Ramp, Pace, Range,
+Accent, Probability and the note menu (as a whole). Not lockable: Steps,
+Pulses, Rotate, Division, Phrase and Phrase Bars, Groove and Groove Bars,
+Timing, Timing Mult, Delay, Prob. Phase. Editing one of these with a lock
+step selected shows "CAN'T BE LOCKED TO A STEP".
+
+A **retrigger step** starts the style, the phrase, the groove and the
+random rate lanes again from that step.
+
+### Shift + F2 CYCLE
+
+A pattern can play up to 16 variations (cycles), one per loop: cycle 1 on
+the first loop, cycle 2 on the second, and so on, then again from 1.
+
+| Row        | Values | Meaning |
+|------------|--------|---------|
+| Cycles     | 1-16 | Number of cycles (default 4; they are all the same until edited) |
+| Edit Cycle | Off, 1-16 | The slot whose values are edited (see [Edit target](#edit-target)) |
+| Step Keys  | Edit, Mute, Clear, Copy | What the step keys do with the slots |
+
+Step keys 1-16 are the slots:
+
+- **Edit:** selects the slot to edit; the same key again goes back to the
+  pattern.
+- **Mute:** the slot plays nothing (toggles).
+- **Clear:** the slot plays the pattern's own values again.
+- **Copy:** press the source slot, then the destination.
+
+LEDs: green = slot plays, red = playing now, yellow = the slot edited (or
+the copy source), dark = muted or beyond Cycles.
+
+All slots share a pool of 48 changed values. When it is full, the page
+shows "NO ROOM FOR MORE CYCLE VALUES". Pulses added by hand and the user
+scale are the same in all cycles.
+
+### Shift + F3 RANDOM
+
+Random lanes change parameters while the track plays. Each of the 14
+targets has a lane of 16 random values. The lanes belong to the track: all
+patterns of the track share them (on the SEQ V4+ they are per pattern).
+
+| Row       | Values | Meaning |
+|-----------|--------|---------|
+| Lane      | Steps, Pulse, Cycl., Div., Vel., Pitch, Scale (per loop); Sus., Rpts., Time, Voic., Range, Acc., Tim. (per Rate) | The lane shown and edited. "(loop)": moves one value per loop of the track, "(rate)": one value per Rate division |
+| Amount    | ±100 | How much the lane changes its target (0 = off). The sign selects the behaviour (table below) |
+| Phase     | 0-15 | Start position in the lane |
+| Slew      | 0-100 % | Glides between the lane values |
+| Evolution | 0-100 % | Chance that a lane value is replaced while playing (all lanes) |
+| Rate      | 1/1..1/48 | How fast the rate lanes move (all lanes) |
+
+Step keys 1-14 select the lane, step key 16 makes new values for all lanes.
+LEDs: green = lane in use (Amount ≠ 0), red = the lane selected.
+
+What the lanes do, by sign of the Amount:
+
+| Lane | - | + |
+|------|---|---|
+| Steps | fewer steps | more steps |
+| Pulse | fewer pulses | more pulses |
+| Cycl. | chance to repeat the cycle | chance to skip the next one |
+| Div. | chance straight ↔ triplet | chance ×2 or /2 |
+| Vel. | lower velocity, all notes of a pulse equally | lower velocity, each note on its own |
+| Pitch | ±7 scale steps, all notes of a pulse equally | ±7 scale steps, each note on its own |
+| Scale | chance of the relative major/minor | chance of the root a fifth up/down |
+| Sus. | shorter notes, all notes of a pulse equally | shorter notes, each note on its own |
+| Rpts. | fewer repeats | more repeats |
+| Time | repeat time, like Div. | repeat time, like Div. |
+| Voic. | chance of another style | voicing ±8 |
+| Range | ±7 scale steps (per rate), all notes of a pulse equally | ±7 scale steps (per rate), each note on its own |
+| Acc. | velocity ±64, all notes of a pulse equally | velocity ±64, each note on its own |
+| Tim. | later notes (up to 1/32), all notes of a pulse equally | later notes (up to 1/32), each note on its own |
+
 ## Routing
 
 Rows with a routing target show a route marker when routed. A routed value
@@ -165,6 +272,9 @@ until the route is removed. To create a route, select the row and choose
 | Gen Accent      | Accent      | ±100 |
 | Gen Prob.       | Probability | ±100 |
 
+Cycle values and step locks apply after the routing: a slot or step with
+its own value for a routed parameter plays its own value.
+
 ## Not yet / open
 
 - **Hardware:** not yet tested. MIDI timing with 8 voices and the CPU load
@@ -174,9 +284,12 @@ until the route is removed. To create a route, select the row and choose
   by hand at once (Init clears the whole sequence).
 - **Free divisions:** the length of Free (Division and repeat Time) can't
   be edited yet.
-- **Later phases:** cycles, per-step locks, retrigger steps and random lanes
-  (P3). Gen CC and Gen FX tracks (P4). The SEQ V4+ already has them.
+- **Later phases:** Gen CC and Gen FX tracks (P4). The SEQ V4+ already
+  has them.
+- **Random lanes per track:** unlike the SEQ V4+, where each pattern has
+  its own; a pattern change keeps the lanes.
 - **Pitch editing:** no keyboard entry of notes and no harmony control yet.
   Notes are set one by one in the Pitch section.
-- **Older firmware:** it does not know track mode Gen or project version 33,
-  so don't load such projects on it.
+- **Older firmware:** it does not know track mode Gen or project version 34,
+  so don't load such projects on it. Projects from the P1/P2 builds
+  (versions 32/33) load with 4 empty cycles, no locks and no random lanes.

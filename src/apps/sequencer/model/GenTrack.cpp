@@ -64,6 +64,7 @@ void GenTrack::clear() {
     _midiOutputEnabled = false;
     _midiOutput.clear();
     _routed.fill(0);
+    gen_random_init(&_random);
 
     for (auto &sequence : _sequences) {
         sequence.clear();
@@ -91,6 +92,8 @@ void GenTrack::write(VersionedSerializedWriter &writer) const {
     writer.write(_voiceConfig);
     writer.write(_midiOutputEnabled);
     _midiOutput.write(writer);
+    writer.write(uint16_t(sizeof(_random)));
+    writer.write(&_random, sizeof(_random));
     writeArray(writer, _sequences);
 }
 
@@ -103,5 +106,24 @@ void GenTrack::read(VersionedSerializedReader &reader) {
     }
     setVoices(_voices);
     setVoiceConfig(_voiceConfig);
+    gen_random_init(&_random);
+    if (reader.dataVersion() >= ProjectVersion::Version34) {
+        uint16_t size = 0;
+        reader.read(size);
+        if (size == sizeof(_random)) {
+            reader.read(&_random, size, 0);
+            if (_random.version == GEN_RANDOM_VERSION) {
+                gen_random_sanitize(&_random);
+            } else {
+                gen_random_init(&_random);
+            }
+        } else {
+            // other layout: skip it
+            uint8_t skip;
+            for (int i = 0; i < size; ++i) {
+                reader.read(skip);
+            }
+        }
+    }
     readArray(reader, _sequences);
 }

@@ -394,6 +394,10 @@ void register_project(py::module &m) {
         .def_property("voices", &GenTrack::voices, &GenTrack::setVoices)
         .def_property("voiceConfig", &GenTrack::voiceConfig, &GenTrack::setVoiceConfig)
         .def_property_readonly("midiOutputEnabled", &GenTrack::midiOutputEnabled)
+        .def("randomAmount", &GenTrack::randomAmount, "target"_a)
+        .def("setRandomAmount", &GenTrack::setRandomAmount, "target"_a, "amount"_a)
+        .def_property("randomEvolution", &GenTrack::randomEvolution, &GenTrack::setRandomEvolution)
+        .def("newRandomValues", &GenTrack::newRandomValues, "seed"_a)
         .def_property_readonly("midiOutputChannel", [] (GenTrack &t) { return t.midiOutput().channel(); })
         .def("setMidiOutput", [] (GenTrack &t, bool enabled, int channel) {
             t.setMidiOutput(enabled, Types::MidiPort::Midi, channel);
@@ -426,6 +430,30 @@ void register_project(py::module &m) {
         .def("param", &GenSequence::param, "id"_a)
         .def("setParam", &GenSequence::setParam, "id"_a, "value"_a)
         .def("toggleStep", &GenSequence::toggleStep, "step"_a)
+        .def_property("numCycles", &GenSequence::numCycles, &GenSequence::setNumCycles)
+        .def("cycleMuted", &GenSequence::cycleMuted, "slot"_a)
+        .def("setCycleMuted", &GenSequence::setCycleMuted, "slot"_a, "muted"_a)
+        .def("cycleEdits", &GenSequence::cycleEdits, "slot"_a)
+        // value of a parameter in a cycle slot / step locks; setters return
+        // 0 ok, 1 pool full, 2 not lockable
+        .def("cycleParam", [] (GenSequence &s, int slot, int id) {
+            GenSequence::EditTarget t; t.cycle = slot; return s.paramIn(id, t);
+        }, "slot"_a, "id"_a)
+        .def("setCycleParam", [] (GenSequence &s, int slot, int id, int value) {
+            GenSequence::EditTarget t; t.cycle = slot; return int(s.setParamIn(id, value, t));
+        }, "slot"_a, "id"_a, "value"_a)
+        .def("lockParam", [] (GenSequence &s, int step, int id) {
+            GenSequence::EditTarget t; t.step = step; return s.paramIn(id, t);
+        }, "step"_a, "id"_a)
+        .def("hasLock", [] (GenSequence &s, int step, int id) {
+            GenSequence::EditTarget t; t.step = step; return s.hasValueIn(id, t);
+        }, "step"_a, "id"_a)
+        .def("setLockParam", [] (GenSequence &s, int step, int id, int value) {
+            GenSequence::EditTarget t; t.step = step; return int(s.setParamIn(id, value, t));
+        }, "step"_a, "id"_a, "value"_a)
+        .def("lockCount", &GenSequence::lockCount, "step"_a)
+        .def("retrig", &GenSequence::retrig, "step"_a)
+        .def("setRetrig", &GenSequence::setRetrig, "step"_a, "on"_a)
         .def("isPulse", [] (GenSequence &s, int step) { return gen_is_pulse(&s.gen(), step) != 0; }, "step"_a)
         .def("printParam", [] (const GenSequence &s, int id) {
             FixedStringBuilder<32> str;

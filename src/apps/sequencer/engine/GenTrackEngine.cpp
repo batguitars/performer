@@ -14,6 +14,7 @@ static constexpr int MaxEvents = 32;
 // shared by all Gen tracks (the engine ticks them one after another)
 static gen_event_t events[MaxEvents];
 static gen_track_t playTrack;
+static gen_work_t work;
 
 static float noteToCv(int note) {
     return (note - 60) * (1.f / 12.f);
@@ -133,7 +134,10 @@ TrackEngine::TickResult GenTrackEngine::tick(uint32_t tick) {
         playTrack = _sequence->gen();
         _genTrack.applyRouting(playTrack);
         gen_track_sanitize(&playTrack);
-        int count = gen_tick(&playTrack, &_state, genTick, events, MaxEvents);
+        // cycles and locks of the pattern, random lanes of the track
+        // (evolution changes the lane values)
+        int count = gen_tick_work(&playTrack, &_sequence->cycles(), &_genTrack.random(), &_sequence->locks(),
+                                  &_state, genTick, events, MaxEvents, &work);
 
         // queue the notes ordered by time, then pitch (lowest first)
         int order[MaxEvents];
@@ -207,6 +211,11 @@ float GenTrackEngine::cvOutput(int index) const {
     index %= voices * _genTrack.voiceSignalCount();
     const auto &voice = _voices[index % voices];
     return index < voices ? noteToCv(voice.note) : velocityToCv(voice.velocity);
+}
+
+int GenTrackEngine::randomPos(int target) const {
+    uint32_t genTick = _started ? (_engine.tick() - _startTick) / TicksPerGenTick : 0;
+    return gen_random_pos(&_genTrack.random(), target, &_state, genTick);
 }
 
 int GenTrackEngine::voiceNote(int voice) const {

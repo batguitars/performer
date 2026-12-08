@@ -114,7 +114,7 @@ void ClipBoard::pasteCurveSequenceSteps(CurveSequence &curveSequence, const Sele
 void ClipBoard::pasteGenSequence(GenSequence &genSequence) const {
     if (canPasteGenSequence()) {
         Model::WriteLock lock;
-        genSequence.setGen(_container.as<GenSequence>().gen());
+        genSequence.setData(_container.as<GenSequence>());
     }
 }
 

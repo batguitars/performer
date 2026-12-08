@@ -5,9 +5,14 @@
 #include "ui/model/GenSequenceListModel.h"
 
 // Sequence page of a Gen track: the generator parameters of the selected
-// pattern; F1-F5 select the section (Rhythm, Pitch, Voice, Repeat, Groove).
-// Step LEDs: pulses (green) and the playhead (red); step keys toggle pulses,
-// Shift + Left/Right moves the 16 steps shown (tracks over 16 steps).
+// pattern. F1-F5 select the sections Rhythm, Pitch, Voice, Repeat, Groove,
+// Shift + F1-F3 the sections Steps, Cycle, Random.
+//
+// Step keys: in the Cycle section the 16 cycle slots (edit/mute/clear/copy),
+// in the Random section the lanes (key 16: new values), else the steps of
+// the pattern by the key mode (Steps section): toggle pulses, select the
+// step whose locks are edited, toggle retrigger, clear locks. Shift +
+// Left/Right moves the 16 steps shown (tracks over 16 steps).
 class GenSequencePage : public ListPage {
 public:
     GenSequencePage(PageManager &manager, PageContext &context);
@@ -19,9 +24,14 @@ public:
     virtual void updateLeds(Leds &leds) override;
 
     virtual void keyPress(KeyPressEvent &event) override;
+    virtual void encoder(EncoderEvent &event) override;
 
 private:
     void setSection(int section);
+    void stepKey(int index);
+    void cycleKey(int slot);
+    void randomKey(int index);
+    void showEditResult();
 
     // 16 steps on the step keys: stepPage 0-3 = steps 1-16 .. 49-64
     static constexpr int StepCount = 16;
