@@ -395,6 +395,19 @@ Polyphony, track settings, sectioned sequence page and routing targets.
   hardware with the ST-Link (OpenOCD, application only from 0x08010000;
   full flash backup in ~/performer_flash_backup).
 
+## 2026-12-12: FX pass-through (Pulses 0)
+
+- An FX track with Pulses 0 plays each key at once (held until release,
+  new held-note path in noteOn: length 0 = no note off queued) and starts
+  its repeats in libgen (gen_fx_thru_key()); only while running. The
+  type belongs to the track here, so the engine sets playTrack.kind = FX
+  before libgen's check. Stop, reset, type and MIDI-input changes forget
+  the held keys.
+- Test test_fx_thru (key at once, 3 repeats at 62.5 ms, note off on
+  release, nothing when stopped). UI tests 57/57 (release, ASan), unit
+  tests 8/8; STM32 release and release-gcc14 build (+~320 B RAM).
+- Manual: FX "Pass-through (Pulses 0)"; hardware test P5.3.
+
 ### Open
 
 - [ ] Hardware test (checklist above), then PRs into master.

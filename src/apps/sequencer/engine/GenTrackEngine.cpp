@@ -30,6 +30,7 @@ static float velocityToCv(int velocity) {
 
 void GenTrackEngine::reset() {
     releaseAll();
+    thruReset();
     for (auto &voice : _voices) {
         voice.note = 60; // 0 V until the first note
         voice.velocity = 0;
@@ -82,6 +83,7 @@ void GenTrackEngine::syncKind() {
         _kind = _genTrack.kind();
         gen_state_reset(&_state);
         gen_cc_state_reset(&_ccState);
+        thruReset();
         // FX: the keys released meanwhile were not seen (a stale key count
         // would keep a held chord from being replaced)
         gen_fx_reset(&_fx);
@@ -90,6 +92,14 @@ void GenTrackEngine::syncKind() {
     if (_genTrack.fxSource() != _fxSource) {
         _fxSource = _genTrack.fxSource();
         gen_fx_reset(&_fx);
+        // the keys' notes end now (their releases come from the old input)
+        for (int i = 0; i < _thruHeld; ++i) {
+            const auto &k = _thru[i];
+            if (k.voice >= 0 && _voices[k.voice].gate && _voices[k.voice].id == k.id) {
+                noteOff(k.voice);
+            }
+        }
+        thruReset();
     }
 }
 
@@ -118,7 +128,7 @@ void GenTrackEngine::releaseAll() {
     }
 }
 
-void GenTrackEngine::noteOn(uint32_t tick, const Event &event) {
+int GenTrackEngine::noteOn(uint32_t tick, const Event &event) {
     int voices = _genTrack.voices();
 
     // a free voice (released longest ago), else the oldest one that did not
@@ -139,7 +149,7 @@ void GenTrackEngine::noteOn(uint32_t tick, const Event &event) {
         }
     }
     if (voiceIndex < 0) {
-        return; // more notes at once than voices: the lowest ones play
+        return -1; // more notes at once than voices: the lowest ones play
     }
 
     noteOff(voiceIndex);
@@ -156,9 +166,53 @@ void GenTrackEngine::noteOn(uint32_t tick, const Event &event) {
     }
     ++_noteCount;
 
-    if (_queue.size() < QueueSize - 1) {
+    if (event.length > 0 && _queue.size() < QueueSize - 1) {
         Event off = { tick + event.length, 0, voice.id, event.note, 0, int8_t(voiceIndex), false };
         _queue.push(off);
+    }
+    return voiceIndex;
+}
+
+// FX pass-through: a key plays at once (held until released) and starts
+// its repeats in libgen; they come with the next generator ticks
+void GenTrackEngine::thruKey(int note, int velocity, bool on) {
+    if (on) {
+        if (_thruHeld >= ThruHeld) {
+            return;
+        }
+        uint8_t outVelocity = 0;
+        int out = gen_fx_thru_key(&playTrack, &_sequence->cycles(), &_genTrack.random(), &_sequence->locks(),
+                                  &_state, _genTick, uint8_t(note), uint8_t(velocity), _thruHeld == 0,
+                                  &outVelocity, &work);
+        auto &k = _thru[_thruHeld++];
+        k.key = uint8_t(note);
+        k.voice = -1;
+        k.id = 0;
+        if (out >= 0) {
+            Event event = { _engine.tick(), 0, 0, uint8_t(out), outVelocity, -1, true };
+            int voice = noteOn(_engine.tick(), event);
+            if (voice >= 0) {
+                k.voice = int8_t(voice);
+                k.id = _voices[voice].id;
+            }
+        }
+    } else {
+        int i = 0;
+        while (i < _thruHeld && _thru[i].key != note) {
+            ++i;
+        }
+        if (i >= _thruHeld) {
+            return; // pressed before the start, or not passed through
+        }
+        auto k = _thru[i];
+        for (; i < _thruHeld - 1; ++i) {
+            _thru[i] = _thru[i + 1];
+        }
+        --_thruHeld;
+        // the voice may have been taken by another note meanwhile
+        if (k.voice >= 0 && _voices[k.voice].gate && _voices[k.voice].id == k.id) {
+            noteOff(k.voice);
+        }
     }
 }
 
@@ -171,14 +225,18 @@ void GenTrackEngine::tickNotes(uint32_t tick, uint32_t genTick) {
 
     // FX: the held notes are the note menu; none: play nothing (the
     // generator keeps running)
+    // FX with Pulses 0 passes the keys through: their repeats come from
+    // gen_tick_work()
     bool silent = false;
     if (_kind == GenTrack::Kind::FX) {
+        playTrack.kind = GEN_KIND_FX; // the type belongs to the track here
         if (gen_fx_menu(&playTrack, _fx.notes, _fx.count, &fxTrack) > 0) {
             playTrack = fxTrack;
         } else {
-            silent = true;
+            silent = !gen_fx_thru(&playTrack);
         }
     }
+    _genTick = genTick;
     // cycles and locks of the pattern, random lanes of the track
     // (evolution changes the lane values)
     int count = gen_tick_work(&playTrack, &_sequence->cycles(), &_genTrack.random(), &_sequence->locks(),
@@ -281,6 +339,18 @@ bool GenTrackEngine::receiveMidi(MidiPort port, const MidiMessage &message) {
     }
     bool on = message.isNoteOn() && message.velocity() > 0;
     gen_fx_note(&_fx, message.note(), on, _genTrack.fxHold());
+
+    // pass-through (Pulses 0): only while running (the repeats need the
+    // clock); releases always, so no note hangs
+    if (_engine.state().running() && _started && _sequence) {
+        playTrack = _sequence->gen();
+        _genTrack.applyRouting(playTrack);
+        gen_track_sanitize(&playTrack);
+        playTrack.kind = GEN_KIND_FX;
+        if (!on || gen_fx_thru(&playTrack)) {
+            thruKey(message.note(), message.velocity(), on);
+        }
+    }
     return true;
 }
 
@@ -320,6 +390,7 @@ void GenTrackEngine::update(float dt) {
             _activity = false;
             _queue.clear();
         }
+        thruReset();
     }
 }
 

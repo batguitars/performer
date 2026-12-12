@@ -888,6 +888,41 @@ class GenTrackTest(tf.UiTest):
         self.controller.wait(50)
         self.assertEqual(self.env.sequencer.engine.genFxNotes(0), [62], "held")
 
+    def test_fx_thru(self):
+        # Pulses 0: a key plays at once, 3 repeats at 1/32 follow (62.5 ms
+        # at 120 BPM), its note off comes with the release; stopped: nothing
+        gen = self.fxTrack()
+        seq = gen.sequences[0]
+        seq.setParam(P_PULSES, 0)
+        seq.setParam(self.paramId("Rpts."), 3)
+        c = self.controller
+        c.press("play")
+        c.wait(300)
+        self.env.takeMidiOutput()
+        self.midiIn(67, True)
+        ons, t = [], 10
+        first = [m for m in self.env.takeMidiOutput() if (m[1] & 0xf0) == 0x90 and m[3] > 0]
+        self.assertEqual([(m[2], m[3]) for m in first], [(67, 100)], "the key plays at once")
+        for _ in range(60):
+            c.wait(10)
+            t += 10
+            for m in self.env.takeMidiOutput():
+                if (m[1] & 0xf0) == 0x90 and m[3] > 0:
+                    ons.append((t, m[2], m[3]))
+        self.assertEqual([(n, v) for _, n, v in ons], [(67, 100)] * 3, "3 repeats of the key")
+        for i, (when, _, _) in enumerate(ons):
+            self.assertAlmostEqual(when, 62.5 * (i + 1), delta=15)
+        self.midiIn(67, False)
+        offs = [m for m in self.env.takeMidiOutput() if m[2] == 67 and ((m[1] & 0xf0) == 0x80 or m[3] == 0)]
+        self.assertEqual(len(offs), 1, "the key's note off at the release")
+        c.press("play")
+        c.wait(50)
+        self.env.takeMidiOutput()
+        self.midiIn(67, True)
+        self.midiIn(67, False)
+        c.wait(100)
+        self.assertEqual(self.env.takeMidiOutput(), [], "stopped: nothing")
+
     def test_fx_key_count_reset(self):
         # a key released while the type is not FX is not seen: the held
         # chord must still be replaceable afterwards

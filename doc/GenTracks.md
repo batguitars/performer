@@ -373,6 +373,27 @@ reach the other tracks, but not MIDI monitoring and recording.
 Changing the Type or MIDI In (FX) forgets the held notes, also with Hold:
 keys released meanwhile aren't seen. Press the chord again afterwards.
 
+### Pass-through (Pulses 0)
+
+With **Pulses 0** (and no pulses added with the step keys) the track plays
+each key itself instead of a chord in a rhythm:
+
+- The key's note starts at once and ends when the key is released (gate
+  and CV of a voice, and MIDI Out).
+- Each key starts its own repeats (REPEAT: Repeats, Time, Ramp, Pace),
+  like the repeats of a pulse. GROOVE Delay moves the repeats later (never
+  earlier).
+- **Overlap Choke:** a new chord (a key pressed with no other key held)
+  stops the running repeats; keys added to a held chord keep the others.
+  **Tail:** all go on. Up to 4 keys have repeats at a time; a 5th replaces
+  the oldest. Repeats Inf: until the next chord.
+- Scale, Root and Transpose move the keys (Scale Chromatic and Transpose 0
+  leave them unchanged). Accent changes the played velocity; Ramp,
+  Probability, cycle mutes, step locks and the random lanes work as usual
+  (the playhead keeps running over the steps).
+- Not used: Style, Voicing, Phrase, Harmony, Hold.
+- Only while the sequencer runs. Stop ends all notes.
+
 ## Routing
 
 Rows with a routing target show a route marker when routed. A routed value
@@ -404,8 +425,10 @@ its own value for a routed parameter plays its own value.
   are still to measure (an estimate from the libgen benchmark: a few
   percent of the CPU for busy tracks; the MIDI port is the limit first).
 - **Random channel lane:** the T-1 target is not in libgen yet.
-- **CC tracks:** no cycles for the knobs (as on the SEQ V4+). FX tracks
-  play nothing without notes (no pass-through).
+- **CC tracks:** no cycles for the knobs (as on the SEQ V4+).
+- **FX pass-through:** only while running; the keys' repeats are timed
+  from the generator tick before the key (up to 1/96 of a quarter note
+  early).
 - **Random lanes per track:** unlike the SEQ V4+, where each pattern has
   its own; a pattern change keeps the lanes.
 - **Older firmware:** it does not know track mode Gen or project version 35,

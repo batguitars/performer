@@ -95,7 +95,11 @@ private:
         }
     };
 
-    void noteOn(uint32_t tick, const Event &event);
+    // starts a note (length 0: held, no note off queued); returns the voice
+    // or -1
+    int noteOn(uint32_t tick, const Event &event);
+    void thruKey(int note, int velocity, bool on);
+    void thruReset() { _thruHeld = 0; }
     void noteOff(int voiceIndex);
     void releaseAll();
     void sendMidiNote(const Voice &voice, bool on);
@@ -120,6 +124,18 @@ private:
     GenTrack::Kind _kind = GenTrack::Kind::Note;
     gen_fx_t _fx;
     MidiSourceConfig _fxSource;                 // MIDI input the keys came from
+    uint32_t _genTick = 0;                      // generator tick played last
+
+    // FX pass-through: keys held and the voice playing each (its note id;
+    // voice -1: nothing played)
+    static constexpr int ThruHeld = 8;
+    struct ThruKey {
+        uint8_t key;
+        int8_t voice;
+        uint16_t id;
+    };
+    std::array<ThruKey, ThruHeld> _thru{};
+    int _thruHeld = 0;
     gen_cc_state_t _ccState;
     uint32_t _ccTick = 0;                       // generator tick of the CCs
     std::array<uint8_t, GEN_CC_KNOBS> _ccOut{};
