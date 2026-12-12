@@ -74,6 +74,7 @@ private:
         uint16_t id;        // note id, matches its note off
         uint8_t note;
         uint8_t velocity;
+        uint8_t channel;    // MIDI channel offset (random channel lane)
         bool gate;
         bool midi;          // a MIDI note on was sent
     };
@@ -86,6 +87,7 @@ private:
         uint8_t velocity;
         int8_t voice;       // note off: voice; note on: -1
         bool on;
+        uint8_t channel;    // note on: MIDI channel offset
     };
 
     struct EventCompare {

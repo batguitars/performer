@@ -60,7 +60,7 @@ void GenTrackEngine::sendMidiNote(const Voice &voice, bool on) {
         return;
     }
     const auto &target = _genTrack.midiOutput();
-    int channel = target.channel();
+    int channel = (target.channel() + voice.channel) & 0x0f; // random channel lane
     auto message = on ? MidiMessage::makeNoteOn(channel, voice.note, voice.velocity) : MidiMessage::makeNoteOff(channel, voice.note);
     _engine.sendMidi(MidiPort(target.port()), 0, message);
 }
@@ -159,6 +159,7 @@ int GenTrackEngine::noteOn(uint32_t tick, const Event &event) {
     voice.id = _nextId++;
     voice.note = event.note;
     voice.velocity = event.velocity;
+    voice.channel = event.channel;
     voice.gate = true;
     if (!mute()) {
         sendMidiNote(voice, true);
@@ -167,7 +168,7 @@ int GenTrackEngine::noteOn(uint32_t tick, const Event &event) {
     ++_noteCount;
 
     if (event.length > 0 && _queue.size() < QueueSize - 1) {
-        Event off = { tick + event.length, 0, voice.id, event.note, 0, int8_t(voiceIndex), false };
+        Event off = { tick + event.length, 0, voice.id, event.note, 0, int8_t(voiceIndex), false, 0 };
         _queue.push(off);
     }
     return voiceIndex;
@@ -180,16 +181,16 @@ void GenTrackEngine::thruKey(int note, int velocity, bool on) {
         if (_thruHeld >= ThruHeld) {
             return;
         }
-        uint8_t outVelocity = 0;
+        uint8_t outVelocity = 0, outChannel = 0;
         int out = gen_fx_thru_key(&playTrack, &_sequence->cycles(), &_genTrack.random(), &_sequence->locks(),
                                   &_state, _genTick, uint8_t(note), uint8_t(velocity), _thruHeld == 0,
-                                  &outVelocity, &work);
+                                  &outVelocity, &outChannel, &work);
         auto &k = _thru[_thruHeld++];
         k.key = uint8_t(note);
         k.voice = -1;
         k.id = 0;
         if (out >= 0) {
-            Event event = { _engine.tick(), 0, 0, uint8_t(out), outVelocity, -1, true };
+            Event event = { _engine.tick(), 0, 0, uint8_t(out), outVelocity, -1, true, outChannel };
             int voice = noteOn(_engine.tick(), event);
             if (voice >= 0) {
                 k.voice = int8_t(voice);
@@ -263,7 +264,7 @@ void GenTrackEngine::tickNotes(uint32_t tick, uint32_t genTick) {
         }
         uint32_t on = Groove::applySwing(tick + e.offset * TicksPerGenTick, swing());
         uint32_t length = std::max<uint32_t>(1, uint32_t(e.length) * TicksPerGenTick);
-        Event event = { on, uint16_t(std::min<uint32_t>(length, 0xffff)), 0, e.note, e.velocity, -1, true };
+        Event event = { on, uint16_t(std::min<uint32_t>(length, 0xffff)), 0, e.note, e.velocity, -1, true, e.channel };
         _queue.push(event);
     }
 }

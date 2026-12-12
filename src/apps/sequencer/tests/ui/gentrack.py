@@ -118,6 +118,29 @@ class GenTrackTest(tf.UiTest):
         self.assertEqual(seq.param(P_PITCH0 + 1), 72)
         self.assertEqual(track.genTrack.sequences[0].param(P_STEPS), 16)
 
+    def test_load_random_lanes_v1(self):
+        # a project from before the channel lane: the random block has 14
+        # lanes (286 bytes, version 1); the lanes load, the new one is off
+        track = self.genTrack()
+        gen = track.genTrack
+        gen.setRandomAmount(5, -37)   # Pitch
+        gen.randomEvolution = 42
+        data = bytes(track.writeBytes())
+        new_size, old_size = 306, 286
+        i = data.find(bytes([new_size & 0xff, new_size >> 8, 2]))
+        self.assertGreaterEqual(i, 0, "random block found")
+        block = bytearray(data[i + 2:i + 2 + new_size])
+        block[0] = 1                  # version 1
+        old = bytes([old_size & 0xff, old_size >> 8]) + bytes(block[:old_size])
+        data_v1 = data[:i] + old + data[i + 2 + new_size:]
+        gen.setRandomAmount(5, 0)
+        gen.randomEvolution = 0
+        self.assertTrue(track.readBytes(data_v1), "all bytes read")
+        gen = track.genTrack
+        self.assertEqual(gen.randomAmount(5), -37)
+        self.assertEqual(gen.randomEvolution, 42)
+        self.assertEqual(gen.randomAmount(14), 0, "channel lane off")
+
     def test_sequence_page_sections(self):
         seq = self.genTrack().genTrack.sequences[0]
         c = self.controller
@@ -475,6 +498,45 @@ class GenTrackTest(tf.UiTest):
         c.right().encoder().right().right().right().encoder().wait()  # Amount +3
         self.assertEqual(gen.randomAmount(0), 3)
         self.assertEqual(self.stepLed(0), (True, True))
+
+    def test_random_channel_lane(self):
+        # step key 15: the channel lane; +100 spreads the notes over the MIDI
+        # channels after the track's, each note off on its note's channel
+        gen = self.genTrack().genTrack
+        gen.setMidiOutput(True, 0)
+        gen.voices = 3  # a voice per chord note
+        seq = gen.sequences[0]
+        seq.setParam(P_PULSES, 16)
+        seq.setParam(P_NUM_PITCHES, 3)
+        for i, n in enumerate([60, 64, 67]):
+            seq.setParam(P_PITCH0 + i, n)
+        c = self.controller
+        c.selectPage("sequence").wait(100)
+        self.shiftF(3)  # RANDOM
+        c.press("step15").wait()
+        c.right().encoder().right().right().right().encoder().wait()  # Amount +3
+        self.assertEqual(gen.randomAmount(14), 3, "step key 15 = lane 15 (Chan.)")
+        self.assertEqual(self.stepLed(14), (True, True))
+        gen.setRandomAmount(14, 100)
+        self.env.takeMidiOutput()
+        c.press("play")
+        c.wait(2000)
+        c.press("play")
+        c.wait(100)
+        msgs = self.env.takeMidiOutput()
+        ons = [(m[1] & 0x0f, m[2]) for m in msgs if (m[1] & 0xf0) == 0x90 and m[3] > 0]
+        offs = [(m[1] & 0x0f, m[2]) for m in msgs if (m[1] & 0xf0) == 0x80 or ((m[1] & 0xf0) == 0x90 and m[3] == 0)]
+        self.assertGreater(len(ons), 30)
+        self.assertGreaterEqual(len(set(ch for ch, _ in ons)), 8, "many channels")
+        self.assertEqual(sorted(ons), sorted(offs), "each note off on its note's channel")
+        gen.setRandomAmount(14, 0)
+        self.env.takeMidiOutput()
+        c.press("play")
+        c.wait(1000)
+        c.press("play")
+        c.wait(100)
+        chans = set(m[1] & 0x0f for m in self.env.takeMidiOutput() if (m[1] & 0xf0) in (0x80, 0x90))
+        self.assertEqual(chans, {0}, "off: the track's channel only")
 
     # ---- P4: CC and FX tracks ----
 

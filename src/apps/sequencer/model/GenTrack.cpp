@@ -130,6 +130,20 @@ static bool readBlock(VersionedSerializedReader &reader, void *data, size_t len)
     return false;
 }
 
+// a libgen block that may be shorter than the struct (an older version):
+// reads up to len bytes, skips the rest; returns the bytes read
+static size_t readBlockUpTo(VersionedSerializedReader &reader, void *data, size_t len) {
+    uint16_t size = 0;
+    reader.read(size);
+    size_t n = size < len ? size : len;
+    reader.read(data, n, 0);
+    uint8_t skip;
+    for (size_t i = n; i < size; ++i) {
+        reader.read(skip);
+    }
+    return n;
+}
+
 void GenTrack::read(VersionedSerializedReader &reader) {
     reader.read(_voices, ProjectVersion::Version33);
     reader.read(_voiceConfig, ProjectVersion::Version33);
@@ -141,7 +155,11 @@ void GenTrack::read(VersionedSerializedReader &reader) {
     setVoiceConfig(_voiceConfig);
     gen_random_init(&_random);
     if (reader.dataVersion() >= ProjectVersion::Version34) {
-        if (readBlock(reader, &_random, sizeof(_random)) && _random.version == GEN_RANDOM_VERSION) {
+        // version 1 (14 lanes, before the channel lane): upgraded by
+        // gen_random_sanitize(), the new lane starts off
+        size_t n = readBlockUpTo(reader, &_random, sizeof(_random));
+        if ((n == sizeof(_random) && _random.version == GEN_RANDOM_VERSION) ||
+            (n == GEN_RANDOM_SIZE_V1 && _random.version == 1)) {
             gen_random_sanitize(&_random);
         } else {
             gen_random_init(&_random);

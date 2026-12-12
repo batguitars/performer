@@ -408,6 +408,20 @@ Polyphony, track settings, sectioned sequence page and routing targets.
   tests 8/8; STM32 release and release-gcc14 build (+~320 B RAM).
 - Manual: FX "Pass-through (Pulses 0)"; hardware test P5.3.
 
+## 2026-12-12: random channel lane (commits pending)
+
+- libgen lane 15 "Chan." (gen_random_t version 2): RANDOM step key 15. The
+  MIDI note goes to the output channel + the event's offset; the voice
+  keeps the channel for the note off. CV/Gate unchanged. FX pass-through
+  keys use it too.
+- Loading: the random block has its own length, a version 1 block (286 B)
+  is read into the struct and upgraded (channel lane off); no project
+  version bump needed.
+- Tests test_random_channel_lane and test_load_random_lanes_v1. UI tests
+  59/59 (release, ASan), unit tests 8/8; STM32 release (UPDATE.DAT
+  421,032 B) and release-gcc14 (413,948 B) build.
+- Manual: RANDOM section; hardware test P3.11.
+
 ### Open
 
 - [ ] Hardware test (checklist above), then PRs into master.

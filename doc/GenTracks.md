@@ -266,7 +266,7 @@ patterns of the track share them (on the SEQ V4+ they are per pattern).
 
 | Row       | Values | Meaning |
 |-----------|--------|---------|
-| Lane      | Steps, Pulse, Cycl., Div., Vel., Pitch, Scale (per loop); Sus., Rpts., Time, Voic., Range, Acc., Tim. (per Rate) | The lane shown and edited. "(loop)": moves one value per loop of the track, "(rate)": one value per Rate division |
+| Lane      | Steps, Pulse, Cycl., Div., Vel., Pitch, Scale (per loop); Sus., Rpts., Time, Voic., Range, Acc., Tim., Chan. (per Rate) | The lane shown and edited. "(loop)": moves one value per loop of the track, "(rate)": one value per Rate division |
 | Amount    | ±100 | How much the lane changes its target (0 = off). The sign selects the behaviour (table below) |
 | Phase     | 0-15 | Start position in the lane |
 | Slew      | 0-100 % | Glides between the lane values |
@@ -274,7 +274,7 @@ patterns of the track share them (on the SEQ V4+ they are per pattern).
 | Rate      | 1/1..1/48 | How fast the rate lanes move (all lanes) |
 | Lock      | Off, On | On: the lane keeps its values (no evolution; step key 16 doesn't change them) |
 
-Step keys 1-14 select the lane, step key 16 makes new values for all lanes
+Step keys 1-15 select the lane, step key 16 makes new values for all lanes
 (not for locked ones).
 LEDs: green = lane in use (Amount ≠ 0), red = the lane selected.
 
@@ -296,9 +296,20 @@ What the lanes do, by sign of the Amount:
 | Range | ±7 scale steps (per rate), all notes of a pulse equally | ±7 scale steps (per rate), each note on its own |
 | Acc. | velocity ±64, all notes of a pulse equally | velocity ±64, each note on its own |
 | Tim. | later notes (up to 1/32), all notes of a pulse equally | later notes (up to 1/32), each note on its own |
+| Chan. | MIDI channel, all notes of a pulse on one | MIDI channel, each note on its own |
 
 The note lanes (Vel., Pitch, Sus., Range, Acc., Tim.) change the repeats of
 a pulse as well, so the repeats sound like their pulse.
+
+Chan. (step key 15) spreads the MIDI notes over channels: the channel of
+the track's MIDI output and the next ones; |Amount| sets how many (25 = 4
+channels, 100 = all 16; after channel 16 it wraps to 1). Repeats stay on
+the channel of their pulse, FX pass-through keys use the lane too, a note
+off always goes to its note's channel. Slew has no effect on this lane.
+MIDI output only: the CV/Gate voices don't change. With + (each note on
+its own) the track needs a voice per chord note (Voices on the track
+page), as only that many notes play. Projects saved before the channel lane
+load with the lane off.
 
 ## CC tracks
 
@@ -424,7 +435,6 @@ its own value for a routed parameter plays its own value.
 - **Hardware:** not yet tested. MIDI timing with 8 voices and the CPU load
   are still to measure (an estimate from the libgen benchmark: a few
   percent of the CPU for busy tracks; the MIDI port is the limit first).
-- **Random channel lane:** the T-1 target is not in libgen yet.
 - **CC tracks:** no cycles for the knobs (as on the SEQ V4+).
 - **FX pass-through:** only while running; the keys' repeats are timed
   from the generator tick before the key (up to 1/96 of a quarter note
