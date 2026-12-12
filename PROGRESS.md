@@ -408,7 +408,7 @@ Polyphony, track settings, sectioned sequence page and routing targets.
   tests 8/8; STM32 release and release-gcc14 build (+~320 B RAM).
 - Manual: FX "Pass-through (Pulses 0)"; hardware test P5.3.
 
-## 2026-12-12: random channel lane (commits pending)
+## 2026-12-12: random channel lane (performer 6c046d6, libgen c22fe00)
 
 - libgen lane 15 "Chan." (gen_random_t version 2): RANDOM step key 15. The
   MIDI note goes to the output channel + the event's offset; the voice
@@ -421,6 +421,26 @@ Polyphony, track settings, sectioned sequence page and routing targets.
   59/59 (release, ASan), unit tests 8/8; STM32 release (UPDATE.DAT
   421,032 B) and release-gcc14 (413,948 B) build.
 - Manual: RANDOM section; hardware test P3.11.
+
+## 2026-12-12: review (commits pending)
+
+- Fixed: notes were dropped with long Sustain and full chords (8 voices,
+  8 notes, 16 pulses, Sustain 100: 124 of 264 notes). Each note queued
+  its note off for its whole length, also after its voice was taken
+  again; these stale offs filled the 64-event queue. Voices keep their
+  note off tick now, the queue holds note ons only. Test
+  test_long_sustain_full_chords (fails on the old code: 124 != 264).
+- Found during the fix: the SortedQueue holds QueueSize - 1 events (a
+  full one looks empty); the guard is QueueSize - 1. Test
+  test_dense_notes_with_delay (no notes at all with the wrong guard).
+  Limit documented: up to 63 notes waiting for their start.
+- libgen: lookahead ticks deferred when the buffer may be full (first
+  call after start); static_assert MaxEvents >= GEN_TICK_MAX_EVENTS.
+- libgen: Scale lane - on Major/Minor now the parallel key (the relative
+  key had the same notes: no audible change); manual table updated.
+- receiveMidi() and tick() run in the engine task (Engine::update), so
+  the shared static buffers are safe.
+- UI tests 61/61 (release, ASan), unit tests 8/8, STM32 builds.
 
 ### Open
 

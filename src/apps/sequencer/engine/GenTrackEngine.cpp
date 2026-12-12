@@ -12,6 +12,7 @@ static constexpr uint32_t TicksPerGenTick = CONFIG_PPQN / GEN_PPQN;
 static_assert(CONFIG_PPQN % GEN_PPQN == 0, "PPQN must be a multiple of GEN_PPQN");
 
 static constexpr int MaxEvents = 32;
+static_assert(MaxEvents >= GEN_TICK_MAX_EVENTS, "a generator tick must fit");
 
 // shared by all Gen tracks (the engine ticks them one after another)
 static gen_event_t events[MaxEvents];
@@ -119,6 +120,7 @@ void GenTrackEngine::noteOff(int voiceIndex) {
         voice.midi = false;
     }
     voice.gate = false;
+    voice.hasOff = false;
 }
 
 void GenTrackEngine::releaseAll() {
@@ -167,10 +169,8 @@ int GenTrackEngine::noteOn(uint32_t tick, const Event &event) {
     }
     ++_noteCount;
 
-    if (event.length > 0 && _queue.size() < QueueSize - 1) {
-        Event off = { tick + event.length, 0, voice.id, event.note, 0, int8_t(voiceIndex), false, 0 };
-        _queue.push(off);
-    }
+    voice.hasOff = event.length > 0;
+    voice.offTick = tick + event.length;
     return voiceIndex;
 }
 
@@ -190,7 +190,7 @@ void GenTrackEngine::thruKey(int note, int velocity, bool on) {
         k.voice = -1;
         k.id = 0;
         if (out >= 0) {
-            Event event = { _engine.tick(), 0, 0, uint8_t(out), outVelocity, -1, true, outChannel };
+            Event event = { _engine.tick(), 0, uint8_t(out), outVelocity, outChannel };
             int voice = noteOn(_engine.tick(), event);
             if (voice >= 0) {
                 k.voice = int8_t(voice);
@@ -259,12 +259,13 @@ void GenTrackEngine::tickNotes(uint32_t tick, uint32_t genTick) {
     }
     for (int k = 0; k < count; ++k) {
         const auto &e = events[order[k]];
-        if (_queue.size() >= QueueSize - 2) {
-            break; // keep room for the note offs
+        // the queue holds QueueSize - 1 events (a full one would look empty)
+        if (_queue.size() >= QueueSize - 1) {
+            break;
         }
         uint32_t on = Groove::applySwing(tick + e.offset * TicksPerGenTick, swing());
         uint32_t length = std::max<uint32_t>(1, uint32_t(e.length) * TicksPerGenTick);
-        Event event = { on, uint16_t(std::min<uint32_t>(length, 0xffff)), 0, e.note, e.velocity, -1, true, e.channel };
+        Event event = { on, uint16_t(std::min<uint32_t>(length, 0xffff)), e.note, e.velocity, e.channel };
         _queue.push(event);
     }
 }
@@ -309,14 +310,18 @@ TrackEngine::TickResult GenTrackEngine::tick(uint32_t tick) {
     }
 
     TickResult result = TickResult::NoUpdate;
+    // note offs first: a voice ending now can play a note starting now
+    for (int i = 0; i < MaxVoices; ++i) {
+        auto &voice = _voices[i];
+        if (voice.gate && voice.hasOff && int32_t(tick - voice.offTick) >= 0) {
+            noteOff(i);
+            result |= TickResult::GateUpdate;
+        }
+    }
     while (!_queue.empty() && tick >= _queue.front().tick) {
         Event event = _queue.front();
         _queue.pop();
-        if (event.on) {
-            noteOn(tick, event);
-        } else if (event.voice >= 0 && _voices[event.voice].gate && _voices[event.voice].id == event.id) {
-            noteOff(event.voice);
-        }
+        noteOn(tick, event);
         result |= TickResult::GateUpdate | TickResult::CvUpdate;
     }
 

@@ -71,34 +71,33 @@ public:
 private:
     struct Voice {
         uint32_t onTick;    // engine tick of the note on (age)
-        uint16_t id;        // note id, matches its note off
+        uint32_t offTick;   // engine tick of the note off (if hasOff)
+        uint16_t id;        // note id (FX keys: the voice still plays the key)
         uint8_t note;
         uint8_t velocity;
         uint8_t channel;    // MIDI channel offset (random channel lane)
         bool gate;
         bool midi;          // a MIDI note on was sent
+        bool hasOff;        // false: held until noteOff() (FX keys)
     };
 
+    // a note to start; its note off is kept by the voice (offTick), so a
+    // voice taken by a later note leaves no stale note off behind
     struct Event {
         uint32_t tick;
-        uint16_t length;    // note on: length in engine ticks
-        uint16_t id;        // note off: id of the note
+        uint16_t length;    // in engine ticks; 0: held (no note off)
         uint8_t note;
         uint8_t velocity;
-        int8_t voice;       // note off: voice; note on: -1
-        bool on;
-        uint8_t channel;    // note on: MIDI channel offset
+        uint8_t channel;    // MIDI channel offset
     };
 
     struct EventCompare {
-        // at the same tick note offs come first (the voice can play again)
         bool operator()(const Event &a, const Event &b) {
-            return a.tick < b.tick || (a.tick == b.tick && !a.on && b.on);
+            return a.tick < b.tick;
         }
     };
 
-    // starts a note (length 0: held, no note off queued); returns the voice
-    // or -1
+    // starts a note (length 0: held, no note off); returns the voice or -1
     int noteOn(uint32_t tick, const Event &event);
     void thruKey(int note, int velocity, bool on);
     void thruReset() { _thruHeld = 0; }

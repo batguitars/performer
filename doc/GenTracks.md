@@ -288,7 +288,7 @@ What the lanes do, by sign of the Amount:
 | Div. | chance straight ↔ triplet | chance ×2 or /2 |
 | Vel. | lower velocity, all notes of a pulse equally | lower velocity, each note on its own |
 | Pitch | ±7 scale steps, all notes of a pulse equally | ±7 scale steps, each note on its own |
-| Scale | chance of the relative major/minor | chance of the root a fifth up/down |
+| Scale | chance of the parallel major/minor (same root; other scales: as +) | chance of the root a fifth up/down |
 | Sus. | shorter notes, all notes of a pulse equally | shorter notes, each note on its own |
 | Rpts. | fewer repeats | more repeats |
 | Time | repeat time, like Div. | repeat time, like Div. |
@@ -435,6 +435,10 @@ its own value for a routed parameter plays its own value.
 - **Hardware:** not yet tested. MIDI timing with 8 voices and the CPU load
   are still to measure (an estimate from the libgen benchmark: a few
   percent of the CPU for busy tracks; the MIDI port is the limit first).
+- **Notes waiting for their start:** a track holds up to 63 notes that
+  are generated but not started yet (a positive Delay or Timing keeps them
+  waiting). Very dense patterns with a long Delay, e.g. 8-note chords at
+  1/32 or faster with Delay above 1/8, drop the notes beyond that.
 - **CC tracks:** no cycles for the knobs (as on the SEQ V4+).
 - **FX pass-through:** only while running; the keys' repeats are timed
   from the generator tick before the key (up to 1/96 of a quarter note

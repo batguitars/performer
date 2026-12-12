@@ -118,6 +118,60 @@ class GenTrackTest(tf.UiTest):
         self.assertEqual(seq.param(P_PITCH0 + 1), 72)
         self.assertEqual(track.genTrack.sequences[0].param(P_STEPS), 16)
 
+    def test_long_sustain_full_chords(self):
+        # 8 voices, 8-note chords on 16 pulses: with Sustain 100 (notes a
+        # bar long, every voice taken again by the next pulse) all notes
+        # play, as with Sustain 25 (was: stale note offs filled the queue)
+        gen = self.genTrack().genTrack
+        gen.setMidiOutput(True, 0)
+        gen.voices = 8
+        seq = gen.sequences[0]
+        seq.setParam(P_PULSES, 16)
+        seq.setParam(P_NUM_PITCHES, 8)
+        for i in range(8):
+            seq.setParam(P_PITCH0 + i, 48 + 3 * i)
+        counts = []
+        for sustain in (25, 100):
+            seq.setParam(P_SUSTAIN, sustain)
+            self.env.takeMidiOutput()
+            self.controller.press("play")
+            self.controller.wait(4000)
+            self.controller.press("play")
+            self.controller.wait(200)
+            msgs = self.env.takeMidiOutput()
+            ons = sum(1 for m in msgs if (m[1] & 0xf0) == 0x90 and m[3] > 0)
+            offs = sum(1 for m in msgs if (m[1] & 0xf0) == 0x80 or ((m[1] & 0xf0) == 0x90 and m[3] == 0))
+            self.assertEqual(ons, offs, "every note ends")
+            counts.append(ons)
+        self.assertGreater(counts[0], 240)
+        self.assertEqual(counts[1], counts[0], "Sustain 100 plays all notes")
+
+    def test_dense_notes_with_delay(self):
+        # 64 pulses at 1/64 with 8-note chords and Delay +48: more notes wait
+        # for their start than the queue holds; the extra ones are dropped,
+        # the rest plays (a full queue once looked empty: no notes at all)
+        gen = self.genTrack().genTrack
+        gen.setMidiOutput(True, 0)
+        gen.voices = 8
+        seq = gen.sequences[0]
+        seq.setParam(P_STEPS, 64)
+        seq.setParam(P_PULSES, 64)
+        seq.setParam(P_DIVISION, 6)  # 1/64
+        seq.setParam(P_NUM_PITCHES, 8)
+        for i in range(8):
+            seq.setParam(P_PITCH0 + i, 48 + 3 * i)
+        seq.setParam(24, 48)  # Delay
+        self.env.takeMidiOutput()
+        self.controller.press("play")
+        self.controller.wait(2000)
+        self.controller.press("play")
+        self.controller.wait(300)
+        msgs = self.env.takeMidiOutput()
+        ons = sum(1 for m in msgs if (m[1] & 0xf0) == 0x90 and m[3] > 0)
+        offs = sum(1 for m in msgs if (m[1] & 0xf0) == 0x80 or ((m[1] & 0xf0) == 0x90 and m[3] == 0))
+        self.assertGreater(ons, 300)
+        self.assertEqual(ons, offs)
+
     def test_load_random_lanes_v1(self):
         # a project from before the channel lane: the random block has 14
         # lanes (286 bytes, version 1); the lanes load, the new one is off
