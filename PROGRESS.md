@@ -422,7 +422,7 @@ Polyphony, track settings, sectioned sequence page and routing targets.
   421,032 B) and release-gcc14 (413,948 B) build.
 - Manual: RANDOM section; hardware test P3.11.
 
-## 2026-12-12: review (commits pending)
+## 2026-12-12: review (performer 9628052, libgen d81d871)
 
 - Fixed: notes were dropped with long Sustain and full chords (8 voices,
   8 notes, 16 pulses, Sustain 100: 124 of 264 notes). Each note queued
