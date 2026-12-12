@@ -40,6 +40,12 @@ private:
     void handleEncoder();
     void handleMidi();
 
+    // screensaver: returns true if the input event should be dropped
+    enum class ScreensaverInput { KeyDown, KeyUp, Turn };
+    bool screensaverInput(ScreensaverInput input);
+    void updateScreensaver(uint32_t currentTicks);
+    void drawScreensaver(Canvas &canvas, uint32_t currentTicks);
+
     Model &_model;
     Engine &_engine;
 
@@ -72,4 +78,9 @@ private:
 
     ControllerManager _controllerManager;
     uint32_t _lastControllerUpdateTicks;
+
+    uint32_t _lastInputTicks;
+    bool _screensaverActive = false;
+    // keys held down when waking up from the screensaver, dropped until released
+    int _screensaverHeldKeys = 0;
 };

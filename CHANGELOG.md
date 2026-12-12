@@ -10,6 +10,7 @@
 - Cycles (up to 16 variations played one per loop), per-step locks, retrigger steps and random lanes
 - Gen track types _CC_ (14 knobs as MIDI CCs and CV outputs, with presets and random lanes) and _FX_ (notes held on a MIDI input replace the note menu)
 - Routing targets _Gen Pulses_, _Gen Velocity_, _Gen Sustain_, _Gen Voicing_, _Gen Repeats_, _Gen Range_, _Gen Accent_, _Gen Prob._; _Transpose_ and _Rotate_ also apply to Gen tracks
+- Screensaver against OLED burn-in: after an idle time (SYSTEM page > PREFS: _Off_, 1, 5, 10 (default), 30 or 60 min) the display goes dark but for a dim tempo readout that drifts around. Any key or encoder input wakes it up without triggering anything. The setting is stored with the calibration (_SAVE_ in the context menu)
 - Simulator: runs from any directory (finds its assets), falls back to no multisampling, Up/Down arrow keys and precise scrolling turn the encoder
 
 #### Fixes

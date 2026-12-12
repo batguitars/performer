@@ -3,6 +3,7 @@
 #include "ListPage.h"
 
 #include "ui/model/CalibrationCvOutputListModel.h"
+#include "ui/model/PreferencesListModel.h"
 #include "ui/model/UtilitiesListModel.h"
 
 #include "model/Settings.h"
@@ -25,6 +26,7 @@ public:
 private:
     enum class Mode : uint8_t {
         Calibration = 0,
+        Preferences = 1,
         Utilities   = 3,
         Update      = 4,
     };
@@ -54,6 +56,7 @@ private:
 
     int _outputIndex;
     CalibrationCvOutputListModel _cvOutputListModel;
+    PreferencesListModel _preferencesListModel;
     UtilitiesListModel _utilitiesListModel;
 
     uint32_t _encoderDownTicks;

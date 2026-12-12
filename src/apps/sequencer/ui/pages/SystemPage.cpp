@@ -11,11 +11,12 @@
 
 enum Function {
     Calibration = 0,
+    Preferences = 1,
     Utilities   = 3,
     Update      = 4,
 };
 
-static const char *functionNames[] = { "CAL", nullptr, nullptr, "UTILS", "UPDATE" };
+static const char *functionNames[] = { "CAL", "PREFS", nullptr, "UTILS", "UPDATE" };
 
 enum CalibrationEditFunction {
     Auto        = 0,
@@ -40,7 +41,8 @@ static const ContextMenuModel::Item contextMenuItems[] = {
 
 SystemPage::SystemPage(PageManager &manager, PageContext &context) :
     ListPage(manager, context, _cvOutputListModel),
-    _settings(context.model.settings())
+    _settings(context.model.settings()),
+    _preferencesListModel(_settings)
 {
     setOutputIndex(0);
 }
@@ -77,6 +79,12 @@ void SystemPage::draw(Canvas &canvas) {
         } else {
             WindowPainter::drawFooter(canvas, functionNames, pageKeyState(), int(_mode));
         }
+        ListPage::draw(canvas);
+        break;
+    }
+    case Mode::Preferences: {
+        WindowPainter::drawActiveFunction(canvas, "PREFERENCES");
+        WindowPainter::drawFooter(canvas, functionNames, pageKeyState(), int(_mode));
         ListPage::draw(canvas);
         break;
     }
@@ -151,7 +159,7 @@ void SystemPage::keyPress(KeyPressEvent &event) {
     const auto &key = event.key();
 
     if (key.isContextMenu()) {
-        if (_mode == Mode::Calibration) {
+        if (_mode == Mode::Calibration || _mode == Mode::Preferences) {
             contextShow();
             event.consume();
             return;
@@ -168,6 +176,9 @@ void SystemPage::keyPress(KeyPressEvent &event) {
             switch (Function(key.function())) {
             case Function::Calibration:
                 setMode(Mode::Calibration);
+                break;
+            case Function::Preferences:
+                setMode(Mode::Preferences);
                 break;
             case Function::Utilities:
                 setMode(Mode::Utilities);
@@ -190,6 +201,9 @@ void SystemPage::keyPress(KeyPressEvent &event) {
         ListPage::keyPress(event);
         updateOutputs();
         break;
+    case Mode::Preferences:
+        ListPage::keyPress(event);
+        break;
     case Mode::Utilities:
         if (key.isEncoder()) {
             executeUtilityItem(UtilitiesListModel::Item(selectedRow()));
@@ -208,6 +222,7 @@ void SystemPage::encoder(EncoderEvent &event) {
         ListPage::encoder(event);
         updateOutputs();
         break;
+    case Mode::Preferences:
     case Mode::Utilities:
         ListPage::encoder(event);
         break;
@@ -221,6 +236,9 @@ void SystemPage::setMode(Mode mode) {
     switch (_mode) {
     case Mode::Calibration:
         setListModel(_cvOutputListModel);
+        break;
+    case Mode::Preferences:
+        setListModel(_preferencesListModel);
         break;
     case Mode::Utilities:
         setListModel(_utilitiesListModel);

@@ -66,6 +66,24 @@ void register_sequencer(py::module &m) {
     model
         .def_property_readonly("project", [] (Model &model) { return &model.project(); })
         .def_property_readonly("clipBoard", [] (Model &model) { return &model.clipBoard(); })
+        .def_property_readonly("settings", [] (Model &model) { return &model.settings(); })
+    ;
+
+    py::class_<Settings> settings(m, "Settings");
+    settings
+        .def_property("screensaver", &Settings::screensaver, &Settings::setScreensaver)
+        .def_property_readonly("screensaverMinutes", &Settings::screensaverMinutes)
+        .def("clear", &Settings::clear)
+    ;
+
+    py::enum_<Settings::Screensaver> screensaver(settings, "Screensaver");
+    screensaver
+        .value("Off", Settings::Screensaver::Off)
+        .value("Min1", Settings::Screensaver::Min1)
+        .value("Min5", Settings::Screensaver::Min5)
+        .value("Min10", Settings::Screensaver::Min10)
+        .value("Min30", Settings::Screensaver::Min30)
+        .value("Min60", Settings::Screensaver::Min60)
     ;
 
     py::class_<ClipBoard> clipBoard(m, "ClipBoard");

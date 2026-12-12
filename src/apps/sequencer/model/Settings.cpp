@@ -10,10 +10,12 @@ Settings::Settings() {
 
 void Settings::clear() {
     _calibration.clear();
+    _screensaver = DefaultScreensaver;
 }
 
 void Settings::write(VersionedSerializedWriter &writer) const {
     _calibration.write(writer);
+    writer.write(_screensaver);
 
     writer.writeHash();
 }
@@ -22,6 +24,8 @@ bool Settings::read(VersionedSerializedReader &reader) {
     clear();
 
     _calibration.read(reader);
+    reader.read(_screensaver, 2);
+    setScreensaver(_screensaver);
 
     bool success = reader.checkHash();
     if (!success) {

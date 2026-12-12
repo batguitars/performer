@@ -91,6 +91,11 @@ PYBIND11_MODULE(testsim, m) {
             int v = (index >= 0 && index < 64) ? env.midiRecorder.leds[index] : 0;
             return py::make_tuple(bool(v & 1), bool(v & 2));
         }, py::arg("index"))
+        // LCD pixels as bytes (one brightness 0..15 per pixel, row by row)
+        .def("lcd", [] (Environment &env) {
+            const auto &state = env.simulator->targetState().lcd.state;
+            return py::bytes(reinterpret_cast<const char *>(state.data()), state.size());
+        })
         // MIDI messages sent since the last call: [(port, status, data0, data1)]
         .def("takeMidiOutput", [] (Environment &env) {
             py::list result;
