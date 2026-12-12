@@ -445,3 +445,29 @@ Polyphony, track settings, sectioned sequence page and routing targets.
 ### Open
 
 - [ ] Hardware test (checklist above), then PRs into master.
+
+## 2026-12-12: screensaver (performer 9fbb295)
+
+- OLED burn-in protection: after an idle time with no key or encoder input
+  the display goes dark but for a dim (level 3) tempo readout, with `>`
+  while the clock runs, drifting around the screen. Pages are still drawn
+  underneath (some advance their state in draw()); LEDs and playback are
+  unaffected. It does not start while a key is held.
+- Waking: the waking input is dropped, and so is all input until the keys
+  pressed to wake it are released (pages never get a key up without its
+  key down). External controllers (Launchpad etc.) do not wake it.
+- Setting: new SYSTEM > PREFS tab (F2), Screensaver Off / 1 / 5 / 10 /
+  30 / 60 min, default 10. Stored with the calibration (Settings version
+  2; version 1 data loads with the default), persisted with SAVE in the
+  context menu, now also offered on the PREFS tab.
+- Python bindings: model.settings (screensaver), Environment.lcd(). Tests
+  tests/ui/screensaver.py (9). UI tests 70/70 (release), unit tests 8/8;
+  STM32 release builds (UPDATE.DAT 422,252 B, SHA-256 1b76a25d2942fabb...)
+  and is flashed on the hardware with the ST-Link (application from
+  0x08010000, verified OK).
+
+### Open
+
+- [ ] Check on the hardware: timeout, readout brightness, waking with a
+      key, the encoder and an encoder press, SAVE of the setting across a
+      power cycle.
