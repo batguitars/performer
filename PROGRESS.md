@@ -468,6 +468,14 @@ Polyphony, track settings, sectioned sequence page and routing targets.
 
 ### Open
 
-- [ ] Check on the hardware: timeout, readout brightness, waking with a
-      key, the encoder and an encoder press, SAVE of the setting across a
-      power cycle.
+- [x] Screensaver works on the hardware (2026-12-13).
+- [x] SAVE of the setting kept across a power cycle (settings version 2
+      in flash), 2026-12-13.
+
+### 2026-12-13: flash restore
+
+- Full flash restored from flash_before_bootloader_20261212_215622.bin
+  (bootloader back to the pre-12-Dec one; calibration sector unchanged),
+  then the screensaver application reflashed from 0x08010000, verified OK.
+  The module's flash from before the restore is in
+  ~/performer_flash_backup/flash_before_restore_20261213_122636.bin.
